@@ -1,0 +1,26 @@
+[
+  {
+    "name": "model_embed_tokens_weight_quant",
+    "dataType": "uint8",
+    "rows": 128000,
+    "columns": 1024,
+    "offset": 101433344,
+    "size": 131072000
+  },
+  {
+    "name": "model_embed_tokens_weight_scales",
+    "dataType": "float16",
+    "rows": 128000,
+    "columns": 64,
+    "offset": 232505344,
+    "size": 16384000
+  },
+  {
+    "name": "model_embed_tokens_weight_zp",
+    "dataType": "uint8",
+    "rows": 128000,
+    "columns": 32,
+    "offset": 248889344,
+    "size": 4096000
+  }
+]

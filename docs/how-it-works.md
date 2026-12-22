@@ -266,8 +266,10 @@ order. It puts the scale in front of its 16 bytes, and byte _i_ holds the weight
 _i_ and _i_ + 16. ONNX Runtime wants all scales apart, and each weight next to
 the one that follows it, two in a byte.
 
-[drafter-weights.js](../src/drafter-weights.js) sorts them in about 0.2
-seconds. No number is changed or rounded again. This way pages can use Liquid's
+[drafter-weights.js](../src/drafter-weights.js) reads four bytes at a time, swapping
+pairs of 4-bit numbers with shifts and masks. It writes the scale and the
+reordered weights in the same pass. On an M4 in Chrome 159 this took about
+70 ms for the full file, down from 137 ms with separate byte loops. No number is changed or rounded again. This way pages can use Liquid's
 own file, and I don't have to publish a changed copy. `dspark.json` says where
 each part goes.
 
@@ -275,7 +277,16 @@ each part goes.
 
 `make_dspark()` in `make-graphs.py` writes the drafter's graph, one calculation
 after another. It has 278. The table with all tokens is not in the drafter's
-file: DSpark uses LFM3's, so the graph points to LFM3's weights.
+file. Both graphs take the same three WebGPU buffers as inputs for the token
+table, its scales and its zero points. The graph generator writes the offsets in
+`graphs/vocabulary.json`. The loader copies those ranges directly from LFM3's
+weights into mapped buffers once.
+
+Previously, each session uploaded the 152 MB table and another 131 MB copy
+of its codes for the output layer. ONNX Runtime had turned a reshape of
+constant data into a second tensor. With the table as an input, that reshape
+shares the buffer. This saves 131 MB of uploads for LFM3 alone and 414 MB
+with DSpark.
 
 ### A shortlist instead of nine rounds
 
@@ -477,7 +488,7 @@ Tried in December 2026, with no gain that stood out from the usual ups and downs
 Still possible:
 
 - **LFM3 and the drafter in one graph.** This would save one more round trip for
-  each step, and a second copy of the 152 MB table of tokens.
+  each step. The two graphs already share the vocabulary buffers.
 - **DFlash2**, Liquid's larger drafter. Liquid offers DSpark for devices with less
   compute, "such as Apple M4 chips", so it may only pay off on faster ones.
 

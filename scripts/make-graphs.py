@@ -11,6 +11,7 @@ onnx-community publish, which are downloaded apart:
   verify.onnx   LFM3 that also checks guessed tokens and can undo them
   dspark.onnx   the DSpark drafter, which does the guessing
   dspark.json   how to lay out the drafter's GGUF file for dspark.onnx
+  vocabulary.json   where to find the shared token table in LFM3's weights
 
 Run it with: uv run scripts/make-graphs.py
 """
@@ -32,9 +33,38 @@ MS = "com.microsoft"
 HIDDEN, HEADS, KV_HEADS, HEAD = 2048, 16, 4, 128
 CONV_STATE = 6  # A convolution looks at 6 earlier tokens.
 VOCAB = 128000
+WORDS = [f"model_embed_tokens_weight_{part}" for part in ("quant", "scales", "zp")]
+
+
+def share_vocabulary(graph):
+    """Keep the table on the GPU once, even when both graphs use it.
+
+    With constant weights, ONNX Runtime folds the head's Reshape into a
+    separate 131 MB copy. With inputs, the reshape is just a view.
+    """
+    tensors = {t.name: t for t in graph.initializer}
+    for name in WORDS:
+        t = tensors[name]
+        graph.input.append(h.make_tensor_value_info(name, t.data_type, t.dims))
+        graph.initializer.remove(t)
+
+
+def vocabulary_layout():
+    target = {t.name: t for t in load_target().initializer}
+    layout = []
+    for name in WORDS:
+        t = target[name]
+        external = {item.key: item.value for item in t.external_data}
+        assert external["location"] == "model_q4f16.onnx_data"
+        rows, columns = t.dims
+        layout.append(dict(name=name, dataType=T.DataType.Name(t.data_type).lower(),
+                           rows=rows, columns=columns, offset=int(external["offset"]),
+                           size=int(external["length"])))
+    (OUT / "vocabulary.json").write_text(json.dumps(layout, indent=2) + "\n")
 
 
 def save(graph, name):
+    share_vocabulary(graph)
     model = h.make_model(
         graph,
         opset_imports=[h.make_opsetid("", 21), h.make_opsetid(MS, 1)],
@@ -236,7 +266,7 @@ class Weights:
         blocks = width // 32
         shape = [rows, blocks * 16] if flat else [rows, blocks, 16]
         codes = self._add(
-            f"{source}.codes", T.UINT8, shape, "codes", source, rows * blocks * 16
+            f"{source}.codes", T.UINT8, shape, "q4", source, rows * blocks * 16
         )
         scales = self._add(
             f"{source}.scales",
@@ -246,6 +276,9 @@ class Weights:
             source,
             rows * blocks * 2,
         )
+        # Two ONNX tensors, filled in one pass over the same GGUF blocks.
+        scale_part = self.parts.pop()
+        self.parts[-1]["scales"] = scale_part["to"]
         return codes, scales, width, rows
 
     def half(self, source, dims=None):
@@ -317,10 +350,7 @@ def make_dspark():
 
     # The target's own table of words, shared with it.
     target = {t.name: t for t in load_target().initializer}
-    words = [
-        target[f"model_embed_tokens_weight_{part}"]
-        for part in ("quant", "scales", "zp")
-    ]
+    words = [target[name] for name in WORDS]
     head_shape = target["model_embed_tokens_weight_quant_matmul_shape"]
     cos = w._add("cos", T.FLOAT16, [ROPE_POSITIONS, HEAD // 2], "cos", None, ROPE_POSITIONS * HEAD)
     sin = w._add("sin", T.FLOAT16, [ROPE_POSITIONS, HEAD // 2], "sin", None, ROPE_POSITIONS * HEAD)
@@ -500,6 +530,7 @@ def make_dspark():
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
+    vocabulary_layout()
     make_plain()
     make_verify([3, 7, 11, 19, 23])  # The results of layers 2, 6, 10, 18 and 22.
     make_dspark()

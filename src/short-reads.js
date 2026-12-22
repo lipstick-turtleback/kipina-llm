@@ -85,15 +85,16 @@ export function addShortReads(code) {
   return `${code.slice(0, from)}${ways.join("")}{\n${body}\n}\n${code.slice(to)}`;
 }
 
-let done = false;
+// Two copies of the package in one page must not patch the shader twice.
+const installed = Symbol.for("kipina-llm.short-reads");
 export function speedUpShortReads() {
-  if (done) return;
-  done = true;
   const original = GPUDevice.prototype.createShaderModule;
+  if (original[installed]) return;
   GPUDevice.prototype.createShaderModule = function (descriptor) {
     return original.call(this, {
       ...descriptor,
       code: addShortReads(descriptor.code),
     });
   };
+  GPUDevice.prototype.createShaderModule[installed] = true;
 }

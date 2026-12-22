@@ -53,3 +53,21 @@ test("numbers become 16-bit floats", () => {
     assert.ok(Math.abs(back - n) <= Math.abs(n) / 2048, `${n} became ${back}`);
   }
 });
+
+test("loading two copies of the package patches the GPU only once", async (t) => {
+  class Device {
+    createShaderModule({ code }) {
+      return code;
+    }
+  }
+  globalThis.GPUDevice = Device;
+  t.after(() => {
+    delete globalThis.GPUDevice;
+  });
+  for (const name of ["first", "second"]) {
+    const { speedUpShortReads } = await import(`../src/short-reads.js?${name}`);
+    speedUpShortReads();
+  }
+  const code = shader(true);
+  assert.equal(new Device().createShaderModule({ code }), addShortReads(code));
+});

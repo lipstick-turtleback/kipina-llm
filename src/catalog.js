@@ -13,9 +13,9 @@ export default {
     },
     {
       "name": "plain.onnx",
-      "size": 215591,
+      "size": 215387,
       "pieces": [
-        "921f337bc68baf92902d2aa03c46b4a899b793e844ba768798671f99aceb1114"
+        "25ab1497d3d91ca060118f925b8ec0b93a007a750268ef5973417e7718d7beed"
       ]
     },
     {
@@ -177,23 +177,23 @@ export default {
   "drafter": [
     {
       "name": "verify.onnx",
-      "size": 218467,
+      "size": 218263,
       "pieces": [
-        "7dade7f5d69465fd0b61dd9b184dab1b04dc885b08f8ee4ca457a5dbe42d2481"
+        "177ed1bb66ca8a6eee9cd6cc7d378da7d695bd7de3a9c725d4b17bf70190a3c6"
       ]
     },
     {
       "name": "dspark.onnx",
-      "size": 48937,
+      "size": 48733,
       "pieces": [
-        "e1fce58afea73c16305769bf20c8f78fb4c001204c29920e36398517c923ef9b"
+        "dc84c021fba92acdda3edfb8f3a1f82f77c219861fe5c92a3120a4549d6ef923"
       ]
     },
     {
       "name": "dspark.json",
-      "size": 7988,
+      "size": 5511,
       "pieces": [
-        "a2bc57540823e317c8db4f67a01f808c9e006eb031c5cc5100a4de0ed6b514ed"
+        "415a53857f8b23fa48bc2cc03eefaff497c1b432c913d10aedf27840459b9ce7"
       ]
     },
     {

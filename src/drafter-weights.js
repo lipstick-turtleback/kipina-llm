@@ -24,23 +24,33 @@ export function half(number) {
   );
 }
 
-function codes(from, to) {
-  for (let block = 0; block * blockSize < from.length; block++) {
-    const source = block * blockSize + 2;
-    const target = block * 16;
-    for (let i = 0; i < 8; i++) {
-      const a = from[source + 2 * i];
-      const b = from[source + 2 * i + 1];
-      to[target + i] = (a & 15) | ((b & 15) << 4);
-      to[target + i + 8] = (a >> 4) | (b & 0xf0);
-    }
-  }
+// Four GGUF bytes hold weights [0,16,1,17,2,18,3,19], low nibble first.
+// Swap the middle nibbles of each pair of bytes, then the middle bytes.
+// The two halves now hold [0,1,2,3] and [16,17,18,19].
+function unpack(x) {
+  const y =
+    (x & 0xf00ff00f) | ((x & 0x0f000f00) >>> 4) | ((x & 0x00f000f0) << 4);
+  return (y & 0xff0000ff) | ((y >>> 8) & 0xff00) | ((y & 0xff00) << 8);
 }
 
-function scales(from, to) {
-  for (let i = 0, o = 0; o < to.length; i += blockSize, o += 2) {
-    to[o] = from[i];
-    to[o + 1] = from[i + 1];
+function q4(from, to, scales) {
+  // Blocks are 18 bytes apart, so 32-bit loads can be unaligned.
+  const input = new DataView(from.buffer, from.byteOffset, from.length);
+  const codes = new DataView(to.buffer, to.byteOffset, to.length);
+  const factors = new DataView(to.buffer, scales);
+  for (
+    let i = 0, o = 0, s = 0;
+    i < from.length;
+    i += blockSize, o += 16, s += 2
+  ) {
+    factors.setUint16(s, input.getUint16(i, true), true);
+    for (let j = 0; j < 2; j++) {
+      const start = i + 2 + j * 8;
+      const a = unpack(input.getUint32(start, true));
+      const b = unpack(input.getUint32(start + 4, true));
+      codes.setUint32(o + j * 4, (a & 0xffff) | (b << 16), true);
+      codes.setUint32(o + j * 4 + 8, (a >>> 16) | (b & 0xffff0000), true);
+    }
   }
 }
 
@@ -55,17 +65,16 @@ function rope(to, wave) {
 }
 
 const make = {
-  codes,
-  scales,
+  q4,
   f32(from, to) {
-    const numbers = new Float32Array(from.slice().buffer);
+    const numbers = new Float32Array(new Uint8Array(from).buffer);
     new Uint16Array(to.buffer, to.byteOffset, numbers.length).set(
       Array.from(numbers, half),
     );
   },
   bf16(from, to) {
     // The upper half of a 32-bit float.
-    const upper = new Uint16Array(from.slice().buffer);
+    const upper = new Uint16Array(new Uint8Array(from).buffer);
     const numbers = new Float32Array(
       Uint32Array.from(upper, (n) => n << 16).buffer,
     );
@@ -84,6 +93,7 @@ export function drafterWeights(gguf, { size, parts }) {
     make[part.kind](
       part.bytes && gguf.subarray(part.from, part.from + part.bytes),
       result.subarray(part.to, part.to + part.length),
+      part.scales,
     );
   return result;
 }

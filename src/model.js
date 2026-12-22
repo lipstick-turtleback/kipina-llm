@@ -1,6 +1,7 @@
 // LFM3 on WebGPU. It writes one token at a time, or, with the drafter, checks
 // several guessed tokens at once and keeps those it would have written itself.
 import * as ort from "onnxruntime-web/webgpu";
+import vocabulary from "../graphs/vocabulary.json" with { type: "json" };
 import { drafterWeights } from "./drafter-weights.js";
 import { block, chain } from "./guesses.js";
 import { Pace } from "./pace.js";
@@ -56,6 +57,18 @@ export class Model {
     const model = new Model();
     model.capacity = capacity;
     model.pace = new Pace();
+    try {
+      await model.#open(graph, weights, drafter);
+      return model;
+    } catch (error) {
+      await model.dispose();
+      throw error;
+    }
+  }
+
+  buffers = [];
+
+  async #open(graph, weights, drafter) {
     const target = { path: "model_q4f16.onnx_data", data: weights };
     const gpu = { features: "gpu-buffer" };
     for (let i = 0; i < layers; i++)
@@ -64,7 +77,7 @@ export class Model {
           gpu[`present.${i}.${part}`] = "gpu-buffer";
       else gpu[`present_conv.${i}`] = "gpu-buffer";
     if (!drafter) delete gpu.features;
-    model.target = await open(graph, [target], gpu);
+    this.target = await open(graph, [target], gpu);
     if (drafter) {
       const own = {
         path: "drafter.bin",
@@ -74,32 +87,49 @@ export class Model {
       for (let i = 0; i < 5; i++)
         for (const part of ["key", "value"])
           past[`present.${i}.${part}`] = "gpu-buffer";
-      model.drafter = await open(drafter.graph, [target, own], past);
+      this.drafter = await open(drafter.graph, [own], past);
     }
     const device = await ort.env.webgpu.device;
-    model.device = device;
-    // Attention writes into fixed buffers, so undoing a token costs nothing:
-    // the next one is written over it.
-    model.memory = {};
-    model.buffers = [];
+    this.device = device;
+
+    // Both sessions use this table for token lookup and for output scores.
+    // Fill each buffer once. The graphs reshape it without copying it.
+    this.words = {};
+    for (const { name, dataType, rows, columns, offset, size } of vocabulary) {
+      const buffer = device.createBuffer({
+        size,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+        mappedAtCreation: true,
+      });
+      this.buffers.push(buffer);
+      new Uint8Array(buffer.getMappedRange()).set(
+        weights.subarray(offset, offset + size),
+      );
+      buffer.unmap();
+      this.words[name] = ort.Tensor.fromGpuBuffer(buffer, {
+        dataType,
+        dims: [rows, columns],
+      });
+    }
+    // Attention overwrites rejected tokens in the same fixed buffers.
+    this.memory = {};
     for (const i of attention)
       for (const part of ["key", "value"]) {
-        const dims = [1, 4, capacity, 128];
+        const dims = [1, 4, this.capacity, 128];
         const buffer = device.createBuffer({
-          size: 4 * capacity * 128 * 2,
+          size: 4 * this.capacity * 128 * 2,
           usage:
             GPUBufferUsage.STORAGE |
             GPUBufferUsage.COPY_SRC |
             GPUBufferUsage.COPY_DST,
         });
-        model.buffers.push(buffer);
-        model.memory[`${i}.${part}`] = ort.Tensor.fromGpuBuffer(buffer, {
+        this.buffers.push(buffer);
+        this.memory[`${i}.${part}`] = ort.Tensor.fromGpuBuffer(buffer, {
           dataType: "float16",
           dims,
         });
       }
-    model.#empty();
-    return model;
+    this.#empty();
   }
 
   // What it remembers of a text apart from the fixed buffers. These are never
@@ -173,12 +203,15 @@ export class Model {
   }
 
   async dispose() {
-    const places = [this, ...this.kept];
+    const places = this.seen ? [this, ...this.kept] : [];
     for (const t of new Set(places.flatMap((place) => this.#tensors(place))))
       t.dispose();
     for (const buffer of this.buffers) buffer.destroy();
-    await this.target.release();
-    await this.drafter?.release();
+    try {
+      await this.target?.release();
+    } finally {
+      await this.drafter?.release();
+    }
   }
 
   get length() {
@@ -190,6 +223,7 @@ export class Model {
     const total = this.length + ids.length;
     if (total > this.capacity) throw new RangeError("The text is too long");
     const feeds = {
+      ...this.words,
       input_ids: row(ids),
       num_logits_to_keep: new ort.Tensor(
         "int64",
@@ -214,8 +248,8 @@ export class Model {
       fetches[`present_conv.${i}`] = null;
     }
     const results = await this.target.run(feeds, fetches);
+    this.#free(...Object.values(this.conv));
     for (const i of Object.keys(this.conv)) {
-      this.#free(this.conv[i]);
       this.conv[i] = results[`present_conv.${i}`];
     }
     this.features = results.features;
@@ -261,6 +295,7 @@ export class Model {
     const { features, count } = this.#gather();
     this.unseen = [];
     const feeds = {
+      ...this.words,
       features,
       accepted: int64(count),
       context_positions: range(this.length - count, count),
@@ -270,9 +305,8 @@ export class Model {
     for (const [name, tensor] of Object.entries(this.past))
       feeds[`past.${name}`] = tensor;
     const results = await this.drafter.run(feeds);
-    this.#free(features);
+    this.#free(features, ...Object.values(this.past));
     for (const name of Object.keys(this.past)) {
-      this.#free(this.past[name]);
       this.past[name] = results[`present.${name}`];
     }
     return results;
@@ -281,10 +315,11 @@ export class Model {
   // Reads a text and returns the first token after it. A text that goes on
   // where the last one ended, as in a conversation, is read from there. `keep`
   // are lengths of the text to come back to when another text begins the same.
-  async #start(ids, keep) {
+  async #start(ids, keep, signal) {
     if (!begins(ids, this.seen)) this.#comeBack(ids);
     let next;
     while (this.length < ids.length) {
+      signal?.throwIfAborted();
       const stops = keep.filter((length) => length > this.length);
       const end = Math.min(this.length + mouthful, ids.length, ...stops);
       const part = ids.slice(this.length, end);
@@ -297,34 +332,44 @@ export class Model {
 
   // Reads the beginning of texts to come, so that they start sooner.
   async prepare(ids) {
-    if (this.kept.some(({ seen }) => `${seen}` === `${ids}`)) return;
+    if (
+      this.kept.some(
+        ({ seen }) =>
+          seen.length === ids.length && seen.every((id, i) => id === ids[i]),
+      )
+    )
+      return;
     await this.#start(ids, [ids.length]);
   }
 
   // Writes what follows the text, a few tokens at a time, up to `max` tokens or
   // the token `stop`, which it leaves out.
-  async *write(ids, { max = Infinity, stop, keep = [] } = {}) {
+  async *write(ids, { max = Infinity, stop, keep = [], signal } = {}) {
     let left = Math.min(max, this.capacity - ids.length - block - 1);
-    let fresh = [await this.#start(ids, keep)];
-    while (left > 0 && fresh.at(-1) !== stop) {
-      fresh = fresh.slice(0, left);
+    if (left <= 0) return;
+    let fresh = [await this.#start(ids, keep, signal)];
+    for (;;) {
+      signal?.throwIfAborted();
+      const ended = fresh.at(-1) === stop;
+      if (ended) fresh.pop();
+      if (fresh.length) yield fresh;
       left -= fresh.length;
-      yield fresh;
-      if (left > 0) fresh = await this.#step(fresh.at(-1), stop);
+      if (ended || left <= 0) return;
+      signal?.throwIfAborted();
+      fresh = await this.#step(fresh.at(-1), stop, left);
     }
-    if (left > 0 && fresh.length > 1) yield fresh.slice(0, -1);
   }
 
-  async #step(token, stop) {
+  async #step(token, stop, left) {
     const start = performance.now();
-    if (!this.drafter || !this.pace.guessing) {
+    if (!this.drafter || left === 1 || !this.pace.guessing) {
       const [next] = await this.read([token]);
       this.accept(1);
       this.pace.wroteAlone(performance.now() - start);
       return [next];
     }
     const { guesses, chances } = chain(await this.guess(token));
-    const checked = this.pace.best(chances);
+    const checked = Math.min(left - 1, this.pace.best(chances));
     const middle = performance.now();
     const ids = [token, ...guesses.slice(0, checked)];
     const answers = await this.read(ids, ids.length);
