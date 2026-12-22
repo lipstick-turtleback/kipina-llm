@@ -44,8 +44,8 @@ download. The browser checks the files and caches them. The button shows the
 remaining download size. No Python, API key or local model files are needed.
 
 - **Chat** streams replies. Press Enter to send, Shift+Enter for a new line,
-  or Stop to interrupt. Fenced JavaScript, Python and JSON have a Copy button
-  and light syntax highlighting.
+  or Escape to stop. Copy a whole reply or just one code block. Fenced
+  JavaScript, Python and JSON have light syntax highlighting.
 - **Benchmark** runs three [fixed prompts](examples/chat/bench.js) for up to
   128 tokens each. Use **Change mode** and load again to fill the other column.
   The two modes share the downloaded LFM3 weights. Results stay in the tab.

@@ -1,32 +1,14 @@
 <script>
-  import { onDestroy } from "svelte";
-
+  import Copy from "./Copy.svelte";
   import { highlight } from "./highlight.js";
 
   let { language, text } = $props();
-  let label = $state("Copy");
-  let timer;
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      label = "Copied";
-    } catch {
-      label = "Select text to copy";
-    }
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      label = "Copy";
-    }, 2000);
-  }
-  onDestroy(() => clearTimeout(timer));
 </script>
 
 <div class="code">
   <div class="row">
     <span>{language || "Code"}</span>
-    <button type="button" class="link" onclick={copy} aria-live="polite">
-      {label}
-    </button>
+    <Copy {text} />
   </div>
   <pre><code
       >{#each highlight(text, language) as part}{#if part.kind}<span
@@ -50,7 +32,7 @@
     font-size: 13px;
     color: var(--muted);
     background: var(--wash);
-    padding: 7px 14px;
+    padding: 4px 14px;
     gap: 12px;
   }
   .row span {

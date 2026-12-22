@@ -2,8 +2,11 @@
   import { filesFor, kept, namesIn, openStore } from "kipina-llm/files";
   import { findProblem } from "kipina-llm/support";
   import { onMount, tick } from "svelte";
-  import { limit, prompts } from "./bench.js";
+  import Benchmark from "./Benchmark.svelte";
+  import Copy from "./Copy.svelte";
+  import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
+  import Ribbon from "./Ribbon.svelte";
   import spark from "./spark.svg";
 
   const problems = {
@@ -84,8 +87,11 @@
   }
 
   async function unload(message = "") {
-    worker?.terminate();
-    worker = undefined;
+    if (worker) {
+      worker.onmessage = worker.onerror = null;
+      worker.terminate();
+      worker = undefined;
+    }
     running = "";
     await check();
     if (message) failed = message;
@@ -177,11 +183,17 @@
     worker.postMessage({ type: "bench" });
   }
   function stop() {
+    if (!busy) return;
     if (phase === "loading") return unload();
     worker?.postMessage({ type: "stop" });
   }
 </script>
 
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === "Escape" && !e.isComposing) stop();
+  }}
+/>
 <header>
   <div class="bar">
     <strong class="brand">
@@ -199,6 +211,7 @@
             if (loaded) failed = "";
           }}
         >
+          <Icon name={tab === "Chat" ? "chat" : "speed"} size={16} />
           {tab}
         </button>
       {/each}
@@ -208,7 +221,7 @@
       href="https://github.com/lipstick-turtleback/kipina-llm"
       aria-label="Source on GitHub"
     >
-      GitHub <span aria-hidden="true">↗</span>
+      GitHub <Icon name="external" size={15} />
     </a>
   </div>
 </header>
@@ -217,7 +230,10 @@
   {#if !loaded}
     <section class="intro">
       <div>
-        <p class="eyebrow">Liquid AI / WebGPU</p>
+        <p class="eyebrow">
+          Liquid AI <span>/</span>
+          {bench ? "LFM3 1.7B" : "WebGPU"}
+        </p>
         <h1>{bench ? "Benchmark" : "LFM3 1.7B"}</h1>
         <p>
           {bench
@@ -225,21 +241,7 @@
             : "Run a language model in your browser. Your messages stay on this device."}
         </p>
       </div>
-      <svg class="wave" viewBox="0 0 240 152" aria-hidden="true">
-        {#each Array(36) as _, x}
-          {#each Array(23) as _, y}
-            {const mid = 11 + 4 * Math.sin(x / 5) - 2 * Math.cos(x / 3)}
-            {const height = 2 + 7 * Math.sin(((x + 1) * Math.PI) / 37) ** 2}
-            {const power = Math.max(0, 1 - Math.abs(mid - y) / height)}
-            <circle
-              cx={x * 6.6 + 4}
-              cy={y * 6.6 + 3}
-              r={0.75 + power * 2.15}
-              opacity={0.17 + power * 0.83}
-            />
-          {/each}
-        {/each}
-      </svg>
+      <div class="wave"><Ribbon /></div>
     </section>
     <section class="setup panel">
       <div class="row">
@@ -285,6 +287,10 @@
           disabled={phase !== "idle"}
           onclick={load}
         >
+          {#if phase === "idle"}<Icon
+              name={missing ? "download" : "play"}
+              size={18}
+            />{/if}
           {phase === "checking"
             ? "Checking browser…"
             : (missing ? "Download" : "Load") +
@@ -303,7 +309,7 @@
   {:else}
     <div class="row engine">
       <span class="status">
-        LFM3 1.7B · {drafter ? "DSpark on" : "DSpark off"}
+        <b>LFM3 1.7B</b><span>{drafter ? "DSpark on" : "DSpark off"}</span>
       </span>
       <div>
         {#if !bench && turns.length}<button
@@ -312,7 +318,7 @@
             disabled={busy}
             onclick={clear}
           >
-            New chat
+            <Icon name="new" size={16} /> New chat
           </button>{/if}
         <button
           type="button"
@@ -323,6 +329,7 @@
             unload();
           }}
         >
+          <Icon name={bench ? "swap" : "power"} size={15} />
           {bench ? "Change mode" : "Unload"}
         </button>
       </div>
@@ -332,75 +339,12 @@
   {#if failed}<p class="error" role="alert">{failed}</p>{/if}
 
   {#if bench}
-    <section class="bench">
-      <h2>{loaded ? "Benchmark" : "Test prompts"}</h2>
-      <p>
-        Three prompts, up to {limit} tokens each. Expand a row to see the prompt.
-      </p>
-      <div class="panel table">
-        <div class="grid headings">
-          <span>Prompt</span><span>LFM3 alone</span><span>+ DSpark</span>
-        </div>
-        {#each prompts as [label, prompt]}
-          <details>
-            <summary class="grid">
-              <span class="task">
-                <b>{label}</b>
-                {#if results.plain[label]?.speed && results.spark[label]?.speed}
-                  <small>
-                    {(
-                      results.spark[label].speed / results.plain[label].speed
-                    ).toFixed(2)}× with DSpark
-                  </small>
-                {/if}
-              </span>
-              {#each ["plain", "spark"] as key}
-                {const stats = $derived(results[key][label])}
-                <span>
-                  {#if running === label && mode === key}Running…
-                  {:else if stats}
-                    <b>{stats.speed ?? "—"} tok/s</b><small>
-                      {stats.first} ms · {stats.tokens}&nbsp;tokens
-                    </small>
-                  {:else}—{/if}
-                </span>
-              {/each}
-            </summary>
-            <p>{prompt}</p>
-          </details>
-        {/each}
-      </div>
-      <small>
-        Speed excludes the first token. Times show how long that token took.
-        Results vary with GPU load and output text.
-      </small>
-      {#if loaded}
-        <button type="button" class="primary" onclick={busy ? stop : run}>
-          {busy ? "Stop benchmark" : "Run benchmark"}
-        </button>
-        <small class="note">
-          Change mode to compare. Results stay here until you refresh.
-        </small>
-      {/if}
-    </section>
+    <Benchmark {loaded} {running} {results} {mode} {busy} {run} {stop} />
   {:else if loaded}
     {#if !turns.length}
       <section class="empty">
-        <img src={spark} alt="" width="44" height="44" />
+        <div class="small-wave"><Ribbon /></div>
         <h1>What would you like to try?</h1>
-        <div class="ideas">
-          {#each ideas as idea}
-            <button
-              type="button"
-              onclick={() => {
-                draft = idea;
-                input.focus();
-              }}
-            >
-              {idea}
-            </button>
-          {/each}
-        </div>
       </section>
     {:else}
       <section class="history" aria-label="Conversation">
@@ -425,12 +369,18 @@
                 </p>
               {/if}
               {#if turn.stats}
-                <small>
-                  {turn.stopped ? "Stopped · " : ""}{turn.stats.tokens} tokens · {turn
-                    .stats.first} ms to first token{turn.stats.speed
-                    ? ` · ${turn.stats.speed} tok/s`
-                    : ""}
-                </small>
+                <div class="meta">
+                  <small>
+                    {turn.stopped ? "Stopped · " : ""}{turn.stats.tokens} tokens ·
+                    {turn.stats.first} ms to first token{turn.stats.speed
+                      ? ` · ${turn.stats.speed} tok/s`
+                      : ""}
+                  </small>
+                  {#if turn.content}<Copy
+                      text={turn.content}
+                      what="reply"
+                    />{/if}
+                </div>
               {/if}
             </div>
           </div>
@@ -438,7 +388,7 @@
       </section>
     {/if}
     <form
-      class="panel"
+      class={["panel", { docked: turns.length > 0 }]}
       onsubmit={(e) => {
         e.preventDefault();
         send();
@@ -450,6 +400,7 @@
         bind:value={draft}
         aria-label="Message"
         placeholder="Message LFM3…"
+        title="Enter sends. Shift+Enter adds a line."
         onkeydown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
             e.preventDefault();
@@ -467,22 +418,54 @@
           /> Think first
         </label>
         {#if busy}
-          <button type="button" class="send" onclick={stop}>Stop ■</button>
+          <button
+            type="button"
+            class="send"
+            onclick={stop}
+            aria-label="Stop"
+            title="Stop (Esc)"
+          >
+            <Icon name="stop" size={20} />
+          </button>
         {:else}
-          <button type="submit" class="send" disabled={!draft.trim()}>
-            Send ↑
+          <button
+            type="submit"
+            class="send"
+            disabled={!draft.trim()}
+            aria-label="Send"
+            title="Send (Enter)"
+          >
+            <Icon name="arrow" size={22} />
           </button>
         {/if}
       </div>
     </form>
+    {#if !turns.length}
+      <div class="ideas">
+        {#each ideas as idea, i}
+          <button
+            type="button"
+            onclick={() => {
+              draft = idea;
+              input.focus();
+            }}
+          >
+            <Icon name={["sun", "pen", "code"][i]} size={16} />
+            {idea}
+          </button>
+        {/each}
+      </div>
+    {/if}
   {/if}
   <footer>
     <a
       href="https://github.com/lipstick-turtleback/kipina-llm/blob/main/docs/how-it-works.md"
     >
-      How it works ↗
+      How it works <Icon name="external" size={14} />
     </a>
-    <a href="/lfm-open-license.txt">LFM Open License ↗</a>
+    <a href="/lfm-open-license.txt">
+      LFM Open License <Icon name="external" size={14} />
+    </a>
   </footer>
   <div bind:this={end}></div>
 </main>
