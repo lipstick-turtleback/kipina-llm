@@ -1,16 +1,17 @@
-# API
+# Kipinä API
 
-What the package offers. The types are in [index.d.ts](../src/index.d.ts), and
-[examples/chat](../examples/chat) shows it at work.
+Start with the [installation and streaming example](../README.md#use-the-library).
+The [TypeScript declarations](../src/index.d.ts) describe the public interface.
+The [demo worker](../examples/chat/worker.js) shows a full conversation.
 
-- [`findProblem()`](#look-first-whether-it-can-run)
+- [`findProblem()`](#device-support)
 - [`Lfm3.load()`](#lfm3loadoptions)
 - [`lfm.chat()`](#lfmchatmessages-options) and [tools](#tools)
 - [`lfm.prepare()`](#lfmpreparemessages--tools-)
 - [`lfm.dispose()`](#lfmdispose)
 - [Your own download](#your-own-download)
 
-## Look first whether it can run
+## Device support
 
 ```js
 import { findProblem } from "kipina-llm/support";
@@ -18,35 +19,53 @@ import { findProblem } from "kipina-llm/support";
 const problem = await findProblem();
 ```
 
-It gives nothing when all is well. Otherwise it is one of these:
+The lightweight support entry point lets you check a device before fetching the
+engine. It returns `undefined` when the required features are present. Loading
+can still fail if GPU memory or browser storage runs out.
 
-| Problem       | What it means                                         |
-| ------------- | ----------------------------------------------------- |
-| `insecure`    | The address of the page must start with https://      |
-| `no-webgpu`   | The browser has no WebGPU                             |
-| `no-graphics` | It has, but found no graphics chip that it can use    |
-| `no-16-bit`   | The graphics chip lacks 16-bit numbers (`shader-f16`) |
-| `too-small`   | The graphics chip can't hold a model of this size     |
+| Problem       | What it means                                                 |
+| ------------- | ------------------------------------------------------------- |
+| `insecure`    | Open the page over HTTPS or on localhost.                     |
+| `no-webgpu`   | The browser does not expose WebGPU.                           |
+| `no-graphics` | No GPU adapter is available. Check hardware acceleration.     |
+| `no-16-bit`   | The adapter lacks `shader-f16`.                               |
+| `too-small`   | The adapter must support a 132 MB buffer and storage binding. |
 
 ## `Lfm3.load(options)`
 
-| Option       | What it does                                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------ |
-| `drafter`    | `false` leaves the drafter out. That saves 193 MB, but most answers are slower                               |
-| `onProgress` | Gets `{ loaded, total }` in bytes during the download                                                        |
-| `signal`     | An `AbortSignal` cancels downloads or stops loading between stages. Saved pieces are reused                  |
-| `file`       | Gets each file in your own way: see [below](#your-own-download). Without it, the package downloads and keeps |
+Returns a promise for a warmed-up engine. Progress includes bytes already
+cached. At 100% the engine still needs to initialize the GPU sessions.
+
+```js
+import { Lfm3 } from "kipina-llm";
+
+const lfm = await Lfm3.load({
+  onProgress({ loaded, total }) {
+    console.log(Math.floor((100 * loaded) / total) + "%");
+  },
+});
+```
+
+| Option       | What it does                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| `drafter`    | Defaults to `true`. Set to `false` to skip DSpark and save about 193 MB.                                |
+| `onProgress` | Gets `{ loaded, total }` in bytes during the download                                                   |
+| `signal`     | An `AbortSignal` cancels downloads or stops loading between stages. Saved pieces are reused             |
+| `file`       | Supply [your own file reader](#your-own-download) to bypass built-in downloading, caching and progress. |
 
 ## `lfm.chat(messages, options)`
 
-Answers the last message. Each step of the loop gives the answer so far, and the
-last one is the whole answer. It is a message itself, so add it to the others:
+Pass the conversation on each call. Append only the last snapshot to history.
+Use the returned object unchanged so the engine can reuse its token IDs.
 
 ```js
-let answer;
-for await (answer of lfm.chat(messages)) show(answer.content);
-
-messages.push(answer, { role: "user", content: "And at sunset?" });
+const messages = [{ role: "system", content: "Answer briefly." }];
+for (const content of ["Why is the sky blue?", "And at sunset?"]) {
+  messages.push({ role: "user", content });
+  let answer;
+  for await (answer of lfm.chat(messages)) console.log(answer.content);
+  messages.push(answer);
+}
 ```
 
 To stop early, leave the loop with `break` or pass an `AbortSignal`. A stop
@@ -79,25 +98,28 @@ try {
 
 An answer has:
 
-| Field     | What it is                                                                         |
-| --------- | ---------------------------------------------------------------------------------- |
-| `role`    | `"assistant"`                                                                      |
-| `content` | The text                                                                           |
-| `thought` | What it thought before, or an empty text                                           |
-| `call`    | The tool it wants, if any                                                          |
-| `tokens`  | The same as numbers. With them the next answer starts sooner; they can be left out |
+| Field     | What it is                                                                            |
+| --------- | ------------------------------------------------------------------------------------- |
+| `role`    | `"assistant"`                                                                         |
+| `content` | The text                                                                              |
+| `thought` | What it thought before, or an empty text                                              |
+| `call`    | The tool it wants, if any                                                             |
+| `tokens`  | Token IDs, including template markers. Omit these if you edit or persist the message. |
 
-Messages have the `role` of `system`, `user`, `assistant` or `tool`. The first can
-hold your instructions, as `system`. Up to 3,072 tokens fit, about 2,000 words.
-When a chat gets longer, the oldest questions are left out, but never the
-instructions. If the last question alone is too long, `chat` throws a
-`TooLongError`.
+The input budget is **3,072 tokens** including the template, system message,
+tool definitions and conversation. The engine drops the oldest complete turns
+as needed. If the initial instructions, tools and latest turn still exceed the
+budget, the stream throws `TooLongError` from `kipina-llm`. Shorten the input
+and try again. Lowering `maxTokens` does not increase the input budget.
 
-It does one thing at a time. A second `chat` waits for the first.
+Each instance queues calls to `chat` and `prepare`. Finish or close a stream
+before awaiting the next operation on that instance.
 
 ## Tools
 
-LFM3 can ask for a tool. Run it yourself, and give back what came of it:
+LFM3 can request a tool. Your application decides which requests to execute.
+Check the name and validate arguments before calling your implementation.
+This example uses a local lookup and passes the result back to the model.
 
 ```js
 const tools = [
@@ -112,29 +134,34 @@ const tools = [
   },
 ];
 
+const messages = [
+  { role: "user", content: "What is the weather in Helsinki?" },
+];
+const weather = new Map([["Helsinki", "Cloudy, 7 °C"]]);
 let answer;
-for await (answer of lfm.chat(messages, { tools }));
+for await (answer of lfm.chat(messages, { tools })) {
+  // Wait for the complete tool call.
+}
 messages.push(answer);
 
 if (answer.call?.name === "get_weather") {
-  const content = await weatherIn(answer.call.args.place);
+  const content = weather.get(answer.call.args.place) ?? "No data available";
   messages.push({ role: "tool", content });
-  for await (answer of lfm.chat(messages, { tools })) show(answer.content);
+  for await (answer of lfm.chat(messages, { tools }))
+    console.log(answer.content);
 }
 ```
 
 ## `lfm.prepare(messages, { tools })`
 
-Reads the instructions of a chat to come, while nobody waits. Call it when the page
-opens, or when someone starts to type:
+Precompute a shared system prompt while the user types.
 
 ```js
 const instructions = { role: "system", content: "Answer briefly." };
 await lfm.prepare([instructions]);
 ```
 
-It only helps if the chat later begins with exactly the same instructions and
-tools.
+Reuse exactly the same instructions and tool definitions in `chat` to benefit.
 
 ## `lfm.dispose()`
 
@@ -150,11 +177,11 @@ download and keep them. This way a page can show the download without loading th
 engine, or keep other big files in the same way:
 
 ```js
+import { Lfm3 } from "kipina-llm";
 import { download, filesFor, openStore, read } from "kipina-llm/files";
 
 const store = await openStore("my-models");
-for (const file of filesFor())
-  await download(store, file, { onBytes: (bytes) => count(bytes) });
+for (const file of filesFor()) await download(store, file);
 
 const lfm = await Lfm3.load({ file: (file) => read(store, file) });
 ```
@@ -164,7 +191,8 @@ pass `{ drafter: false }` to both `filesFor` and `Lfm3.load`. A custom `file`
 callback must return a `Uint8Array` of the requested size. The callback is
 responsible for checking the contents. The built-in `download` does that for you.
 
-Each file has a `name`, `url`, `size` and the SHA-256 of its `pieces` of 8 MB. All
+Each file has a `name`, `url`, `size` and an array of SHA-256 hashes in `pieces`,
+one per 8 MiB chunk. All
 functions are described in [files.d.ts](../src/files.d.ts).
 
 If your page has a Content-Security-Policy, it must allow `'wasm-unsafe-eval'` for

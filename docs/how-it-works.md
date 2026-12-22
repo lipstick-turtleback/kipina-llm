@@ -411,9 +411,32 @@ Every six steps with guesses it looks at what they really gave. If that was more
 than 10% slower than LFM3 alone, the drafter rests for 16 tokens, then 32, then
 64, and tries again after each rest.
 
-That is why a story is hardly slower with the drafter, while JSON is nearly three
-times as fast. The [README](../README.md#how-fast-it-is) has the numbers for each
-kind of text.
+The [current demo benchmark](../README.md#benchmark) uses three fixed prompts
+and two output limits. The earlier measurements below used a different set of
+prompts. The results depend on how often the guesses match, even within a
+single category. Repetitive lists of IDs are easier to predict than weather
+readings with varying temperatures and timestamps.
+
+### Earlier measurements
+
+Tokens a second on an M4 with 16 GB, in Chrome, without thinking first. A token
+is a word or a part of one.
+
+| Text                           | LFM3 alone | With the drafter | Ratio |
+| ------------------------------ | ---------: | ---------------: | ----: |
+| Text into JSON                 |         70 |              202 | 2.9 × |
+| A sum, step by step            |         63 |              124 | 2.0 × |
+| Two-sentence summary           |         66 |              115 | 1.7 × |
+| The months as a table          |         70 |               90 | 1.3 × |
+| JavaScript with an explanation |         70 |               87 | 1.2 × |
+| A polite email                 |         70 |               78 | 1.1 × |
+| A story                        |         66 |               68 | 1.0 × |
+| A packing list                 |         68 |               65 | 1.0 × |
+| A translated sentence          |         67 |               55 | 0.8 × |
+
+Over fourteen different texts it is 1.2 times as fast on average. It helps a lot
+where the next words are easy to guess, and makes other texts up to a fifth
+slower. These were one or two runs per prompt. Speeds varied by about 10 tokens per second across runs.
 
 ## Starting sooner
 

@@ -1,5 +1,5 @@
 /**
- * - insecure: the address of the page must start with https://
+ * - insecure: use HTTPS or localhost
  * - no-webgpu: this browser has no WebGPU
  * - no-graphics: it has, but found no graphics chip that it can use
  * - no-16-bit: the graphics chip lacks 16-bit numbers (shader-f16)

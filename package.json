@@ -1,7 +1,7 @@
 {
   "name": "kipina-llm",
   "version": "1.0.0",
-  "description": "Kipinä: run Liquid AI's LFM3 1.7B in the browser on WebGPU, faster with the DSpark drafter (speculative decoding).",
+  "description": "Run Liquid AI’s LFM3 1.7B in the browser with WebGPU, streaming chat and optional DSpark speculative decoding.",
   "keywords": [
     "lfm3",
     "liquid-ai",

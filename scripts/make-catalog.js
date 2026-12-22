@@ -2,7 +2,7 @@
 // piece. Run it after changing the graphs, ONNX Runtime or the models:
 // npm run catalog
 //
-// It reads the models from models/ (see the README). Pages get them from
+// It reads the models from models/ (see CONTRIBUTING.md). Pages get them from
 // Hugging Face, always the same version.
 import { createHash } from "node:crypto";
 import { createReadStream, statSync, writeFileSync } from "node:fs";

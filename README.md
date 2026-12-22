@@ -2,69 +2,61 @@
 
 [![Check](https://github.com/lipstick-turtleback/kipina-llm/actions/workflows/check.yml/badge.svg)](https://github.com/lipstick-turtleback/kipina-llm/actions/workflows/check.yml)
 
-**Run [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) by Liquid AI in the
-browser**, on the graphics chip through WebGPU. No server, no key, and no internet
-once it is downloaded. A second, small AI, the
-[DSpark](https://huggingface.co/LiquidAI/LFM3-1.7B-DSpark-GGUF) drafter, guesses
-the next words, and LFM3 checks several at once (speculative decoding). _Kipinä_ is
-Finnish for “spark”.
+**Run [Liquid AI’s LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) in a browser tab with WebGPU.**
+Kipinä is a JavaScript library with TypeScript declarations and a Svelte demo.
+It streams replies, supports tool calls and can use a second model,
+[DSpark](https://huggingface.co/LiquidAI/LFM3-1.7B-DSpark-GGUF), to predict several
+tokens at a time. LFM3 checks each prediction before accepting it.
 
-```js
-import { Lfm3 } from "kipina-llm";
+[Try the demo](#try-the-demo) · [Use the library](#use-the-library) · [Benchmark](#benchmark) · [API](docs/api.md) · [Engine internals](docs/how-it-works.md)
 
-const lfm = await Lfm3.load();
-const messages = [{ role: "user", content: "Why is the sky blue?" }];
-
-for await (const answer of lfm.chat(messages)) console.log(answer.content);
-```
-
-- **Fast**: 68 tokens a second alone and 83 with the drafter, on average on an M4.
-  JSON reaches 200.
-- **Downloads by itself**: 1.3 GB once, checked piece by piece and kept in the
-  browser. An interrupted download goes on where it stopped.
-- **Thinks and uses tools**, if you want it to.
-- **Starts soon**: it can read your instructions before anyone asks. Then the
-  first word comes after about 0.1 seconds.
-- **Plain JavaScript** with types, and no build step.
-
-[Apurini](https://apurini.vercel.app) is an app made with it. This is a project of
-my own and not by Liquid AI.
+| [Chat](.github/screenshots/chat.png)                                                                                      | [Benchmark](.github/screenshots/benchmark.png)                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| [![Kipinä answering with a highlighted JSON array of cities](.github/screenshots/chat.png)](.github/screenshots/chat.png) | [![Throughput and first-token latency with and without DSpark](.github/screenshots/benchmark.png)](.github/screenshots/benchmark.png) |
 
 ## Try the demo
 
-From a checkout with Node 24.2 or newer, run
+Use Node.js 24.2 or newer and a browser with WebGPU and `shader-f16`.
+The demo checks your GPU before starting a download. Tested with Chrome 159
+on an Apple M4 with 16 GB of memory. Other devices and browsers may behave differently.
 
-```bash
+```sh
+git clone https://github.com/lipstick-turtleback/kipina-llm.git
+cd kipina-llm
 npm ci
 npm start
 ```
 
-Open the local URL printed by Vite. Choose whether to use DSpark and start the
-download. The browser checks the files and caches them. The button shows the
-remaining download size. No Python, API key or local model files are needed.
+Open the localhost URL printed by Vite. Choose whether to use DSpark and
+select **Download model**. Allow **1.33 GB** for the default download or
+**1.13 GB** for LFM3 alone. Both modes reuse the same LFM3 weights.
 
-- **Chat** streams replies. Press Enter to send, Shift+Enter for a new line,
-  or Escape to stop. Copy a whole reply or just one code block. Fenced
-  JavaScript, Python and JSON have light syntax highlighting.
-- **Benchmark** runs three [fixed prompts](examples/chat/bench.js) for up to
-  512 output tokens each in **Extended** or 128 in **Quick**. Results are
-  separate for each length. Use **Change mode** and load again to fill the other column.
-  The two modes share the downloaded LFM3 weights. Results stay in the tab.
-  The benchmark uses its own prompts and leaves the conversation intact.
+Each [new chat](.github/screenshots/start.png) suggests three tasks drawn from
+[30 prompts](examples/chat/ideas.js). Choose one to edit it, or type your own.
+**Enter** sends, **Shift+Enter** adds a line and **Escape** stops generation.
+Copy a full reply or a single code block. The demo highlights JavaScript, Python and JSON.
 
-The time in milliseconds is the wait for the first generated token after the
-model is ready. Speed counts the remaining tokens divided by the time from the
-first to the last. Compare several runs with the tab in front. The drafter
-adapts as it runs, and the two modes can produce different text.
+### What stays on your device
 
-## Install
+- The demo runs inference in a [Web Worker](examples/chat/worker.js). Prompts and
+  replies stay in tab memory. Refreshing clears the conversation and benchmark results.
+- The browser fetches model files from Hugging Face when you choose to load them.
+  It verifies each 8 MiB chunk against a pinned SHA-256 digest and keeps completed
+  chunks in Cache Storage. Retry an interrupted download to resume.
+- **Unload** releases the worker and keeps the model files. To reclaim disk space,
+  remove the `kipina-llm` cache for this site. An open, loaded tab can generate
+  offline. Reopening the demo still requires access to the page and its assets.
 
-```bash
+## Use the library
+
+Install from GitHub in a browser project. The engine runs independently of the demo UI.
+
+```sh
 npm install github:lipstick-turtleback/kipina-llm
 ```
 
-It needs a bundler that understands `new URL("…", import.meta.url)`. With Vite, add
-this to `vite.config.js`:
+Use a bundler that resolves assets relative to `import.meta.url`. With Vite 8,
+merge these settings into `vite.config.js`.
 
 ```js
 export default {
@@ -73,146 +65,77 @@ export default {
 };
 ```
 
-It also needs a browser with WebGPU and 16-bit shader numbers, and room for about
-1.5 GB in the memory of the graphics chip.
-
-Tested in Chrome 159 on a Mac with an M4 and with Vite 8. **Not tested**: other
-browsers, other systems, phones and other bundlers.
-
-## Use it
-
-Run it in a [worker](examples/chat/worker.js). Otherwise the page can freeze for a
-moment while the model is loaded. The [demo](examples/chat) uses Svelte and
-Marked for its interface. Neither is required by the engine.
-
-A chat that goes on:
+Run this in a browser module on HTTPS or localhost. Each iteration yields the
+**whole reply so far**, so replace the displayed text on each update.
 
 ```js
-const messages = [{ role: "system", content: "Answer briefly." }];
-messages.push({ role: "user", content: "Why is the sky blue?" });
+import { Lfm3, findProblem } from "kipina-llm";
 
-let answer;
-for await (answer of lfm.chat(messages)) show(answer.content);
+const problem = await findProblem();
+if (problem) throw new Error(problem);
 
-messages.push(answer, { role: "user", content: "And at sunset?" });
+const output = document.body.appendChild(document.createElement("pre"));
+const lfm = await Lfm3.load();
+try {
+  const messages = [{ role: "user", content: "Why are sunsets red?" }];
+  for await (const answer of lfm.chat(messages)) {
+    output.textContent = answer.content;
+  }
+} finally {
+  await lfm.dispose();
+}
 ```
 
-**[The API](docs/api.md)** has everything else: checking whether a device can run it,
-showing the download, thinking first, tools, and keeping the files in your own way.
+For an interactive app, keep one instance across turns and load it in a
+[worker](examples/chat/worker.js) to keep the page responsive.
+The [API reference](docs/api.md) covers conversation history, cancellation,
+tool calls, download progress and custom storage. See the [device checks](docs/api.md#device-support)
+if the model fails to load.
 
-## How fast it is
+## Benchmark
 
-Tokens a second on an M4 with 16 GB, in Chrome, without thinking first. A token
-is a word or a part of one.
+Choose **Benchmark** and run **Extended** for up to 512 output tokens per task
+or **Quick** for 128. Use **Change mode** and load again to fill the second
+column. Both lengths use the same [three fixed prompts](examples/chat/bench.js)
+and keep separate results. Select a row to read its prompt.
 
-| Text                           | LFM3 alone | With the drafter |       |
-| ------------------------------ | ---------: | ---------------: | ----: |
-| Text into JSON                 |         70 |              202 | 2.9 × |
-| A sum, step by step            |         63 |              124 | 2.0 × |
-| Two-sentence summary           |         66 |              115 | 1.7 × |
-| The months as a table          |         70 |               90 | 1.3 × |
-| JavaScript with an explanation |         70 |               87 | 1.2 × |
-| A polite email                 |         70 |               78 | 1.1 × |
-| A story                        |         66 |               68 | 1.0 × |
-| A packing list                 |         68 |               65 | 1.0 × |
-| A translated sentence          |         67 |               55 | 0.8 × |
+| Extended task                        | LFM3 alone | With DSpark |
+| ------------------------------------ | ---------: | ----------: |
+| Weather readings as JSON             |   67 tok/s |    94 tok/s |
+| Library lending system in JavaScript |   67 tok/s |    57 tok/s |
+| Short story                          |   67 tok/s |    54 tok/s |
 
-Over fourteen different texts it is 1.2 times as fast on average. It helps a lot
-where the next words are easy to guess, and makes other texts up to a fifth
-slower. These are one or two runs each: the same kind of text can come out some 10
-tokens higher or lower.
+Medians of three runs per mode in headless Chrome 159 on an Apple M4, using local
+copies of the model files. All 18 replies reached 512 tokens. The screenshot shows
+one run. The timer starts after loading. **Time to first token** includes reading
+the prompt. **Tokens per second** measures generation after that first token.
+A run measures speed only. It can stop in the middle of an answer.
 
-## How it works
+DSpark saves work when LFM3 accepts several predictions together. It can also
+slow generation when many guesses miss. Repeat runs in the foreground on the
+target device. The [engine guide](docs/how-it-works.md) explains how Kipinä
+[adapts to the workload](docs/how-it-works.md#deciding-when-to-guess) and
+[why the two modes can produce different text](docs/how-it-works.md#is-it-still-lfm3).
 
-**[How the engine works](docs/how-it-works.md)** explains it in detail: how LFM3 is
-built, how it runs on the graphics chip, how the drafter was added, and what each
-step brought. In short:
+## Development
 
-- **Own graphs, published weights.** A model is a list of calculations, the graph,
-  and its weights. The weights come unchanged from Hugging Face. The
-  [graphs](graphs/README.md) are made here, 0.5 MB together.
-- **The drafter guesses nine tokens at once.** There was no browser version of
-  DSpark, so its weights are sorted into the layout of ONNX Runtime while loading.
-- **Undoing without reading again.** LFM3 has layers that remember only the last 6
-  tokens. After a wrong guess they have to go back too.
-- **Fast reading of a few tokens.** ONNX Runtime needs as long for 4 tokens as for 9.
-  This adds ways that are two to three times as fast. It changes one shader, so the
-  version of `onnxruntime-web` is fixed.
-- **Guessing only when it helps.** Both ways are measured while writing.
+- `npm run check` runs lint, formatting checks, type checks, tests and a production build.
+- `npm run serve` builds the demo and previews it locally.
+- [Contributing](CONTRIBUTING.md) covers all commands, [Vercel deployment](CONTRIBUTING.md#deploy-the-demo-on-vercel)
+  and regenerating the [ONNX graphs](graphs/README.md). Python is only used by the graph generator.
 
-The drafter never decides: every token is LFM3's own choice. The text can still
-differ now and then, where two words are nearly equally likely.
-[More about that](docs/how-it-works.md#is-it-still-lfm3).
+## Credits and licences
 
-LFM3 is small, so it can be wrong. It knows 16 languages.
+_Kipinä_ means “spark” in Finnish. This is an independent project by
+[Ruslan Zhovtonoha](https://www.linkedin.com/in/rs-js/).
+[Apurini](https://apurini.vercel.app) uses Kipinä. Related projects include
+[Lausu](https://lausu.vercel.app) for reading text aloud and
+[Kaiku](https://github.com/lipstick-turtleback/kaiku-tts) for speech synthesis.
 
-## Work on it
-
-Run commands from the repository root. CI uses `npm ci` and `npm run check`.
-
-| Command             | What it does                                                                        |
-| ------------------- | ----------------------------------------------------------------------------------- |
-| `npm start`         | Start the development server. `npm run dev` and `npm run example` also work         |
-| `npm run build`     | Build the unminified demo into `dist/`                                              |
-| `npm run serve`     | Build and preview locally. Use `npm run preview` to reuse an existing build         |
-| `npm run check`     | Run lint, type checks, tests and the demo build                                     |
-| `npm run lint`      | Check code and formatting                                                           |
-| `npm run format`    | Apply automatic fixes and formatting                                                |
-| `npm run typecheck` | Check the package’s TypeScript usage examples                                       |
-| `npm test`          | Run the Node tests. The tokenizer integration test skips without local weights      |
-| `npm run graphs`    | Regenerate the ONNX graphs and weight layouts with [uv](https://docs.astral.sh/uv/) |
-| `npm run catalog`   | Recalculate file sizes and piece checksums                                          |
-
-### Deploy the demo on Vercel
-
-Import the repository with its root directory unchanged. [vercel.json](vercel.json)
-selects Vite, `npm run build` and `dist/` as the static output. The demo needs no
-server functions or environment variables. The browser downloads weights directly
-from Hugging Face when the visitor chooses to load the model. The build includes
-the graphs, WebAssembly engine and licence texts. Keep `models/` out of deployments.
-
-### Rebuild the model files
-
-The Python [graph generator](scripts/make-graphs.py) only runs when a maintainer
-changes the ONNX graphs or weight layout. The generated files are checked in.
-For normal development, installation and deployment, skip this section.
-
-The graph and catalog commands use these files in `models/`.
-
-| File                                      | From                                                                                                                  |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `model_q4f16.onnx`, `.onnx_data`          | [onnx-community/LFM3-1.7B-ONNX](https://huggingface.co/onnx-community/LFM3-1.7B-ONNX), in `onnx/`                     |
-| `tokenizer.json`, `tokenizer_config.json` | the same place                                                                                                        |
-| `dspark-q4_0.gguf`                        | [LiquidAI/LFM3-1.7B-DSpark-GGUF](https://huggingface.co/LiquidAI/LFM3-1.7B-DSpark-GGUF), `LFM3-1.7B-DSpark-Q4_0.gguf` |
-
-Run `npm run catalog` after any change to the graphs or to ONNX Runtime. Files that
-differ from the catalog are refused, and a test says so first.
-
-```text
-src/            the engine
-graphs/         the changed graphs of LFM3 and the drafter
-docs/           the API, and how it works
-examples/       the chat and benchmark demo
-scripts/        makes the graphs and the catalog
-licences/       of what others made
-test/           tests for Node's own test runner
-```
-
-## Related projects
-
-All of them run on your own device, in the browser.
-
-- [Lausu](https://lausu.vercel.app) ([code](https://github.com/lipstick-turtleback/lausu)): an app that reads Finnish and English texts aloud
-- [Apurini](https://apurini.vercel.app): an app with a helper that answers questions without internet
-- [Kaiku](https://github.com/lipstick-turtleback/kaiku-tts): Finnish and English speech as a package
-
-## Licences
-
-The code is [MIT](LICENSE). LFM3 and its drafter are under the
-[LFM Open License v1.0](licences/lfm-open-license.txt), and so are what is made from
-them: the graphs in `graphs/` and the chat template in `test/`. Companies with 10
-million US dollars or more in yearly revenue need their own agreement with Liquid
-AI.
-
-ONNX Runtime is MIT, and the tokenizer of Hugging Face is Apache 2.0. Their texts
-are in `licences/`. Publish these with your page.
+- Kipinä’s code is available under the [MIT licence](LICENSE).
+- Liquid AI’s LFM3 and DSpark, the [modified graphs](graphs/README.md) and
+  the test chat template are covered by the [LFM Open License v1.0](licences/lfm-open-license.txt).
+  Review sections 4 and 5 for redistribution and commercial use.
+- [ONNX Runtime](licences/onnxruntime.txt), its [third-party notices](licences/onnxruntime-parts.txt)
+  and [Hugging Face Tokenizers](licences/tokenizers.txt) have separate licence texts.
+  The demo build includes copies in `dist/`.

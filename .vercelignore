@@ -1,3 +1,7 @@
 models
 dist
 node_modules
+.env
+.env.*
+*.tgz
+.github/screenshots

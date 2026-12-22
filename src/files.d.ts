@@ -3,7 +3,7 @@ export interface ModelFile {
   url: string;
   /** In bytes. */
   size: number;
-  /** The SHA-256 of each piece of 8 MB. */
+  /** The SHA-256 of each 8 MiB chunk. */
   pieces: string[];
 }
 

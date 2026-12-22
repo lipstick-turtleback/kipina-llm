@@ -77,7 +77,7 @@
                 </span>
                 <small>
                   {stats.first} ms
-                  <span><span>· </span>{stats.tokens} tokens</span>
+                  <span><span>·</span> {stats.tokens} tokens</span>
                 </small>
               {:else}—{/if}
             </span>

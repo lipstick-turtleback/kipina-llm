@@ -3,3 +3,7 @@ dist/
 models
 .DS_Store
 .vercel/
+.env
+.env.*
+!.env.example
+*.tgz
