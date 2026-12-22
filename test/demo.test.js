@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { metrics } from "../examples/chat/bench.js";
+import { benchmark, metrics, prompts } from "../examples/chat/bench.js";
 import { highlight } from "../examples/chat/highlight.js";
 import { pickIdeas } from "../examples/chat/ideas.js";
 
@@ -26,6 +26,43 @@ test("the benchmark separates first-token latency from generation speed", () => 
   });
   assert.equal(metrics(5, 105, 105, 1).speed, null);
   assert.equal(metrics(5, 105, 105, 0), undefined);
+});
+
+test("both benchmark lengths run the same isolated prompts and count actual output", async () => {
+  for (const [length, maxTokens] of [
+    ["Quick", 128],
+    ["Extended", 512],
+  ]) {
+    const { signal } = new AbortController();
+    const events = [];
+    const inputs = [];
+    const lfm = {
+      async *chat(messages, options) {
+        assert.equal(options.signal, signal);
+        assert.equal(options.maxTokens, maxTokens);
+        inputs.push(messages);
+        // Two template tokens precede the generated tokens in each snapshot.
+        yield { tokens: [1, 2, 3] };
+        yield { tokens: [1, 2, 3, 4, 5] };
+      },
+    };
+    await benchmark(lfm, length, signal, (event) => events.push(event));
+    assert.deepEqual(
+      inputs,
+      prompts.map(([, content]) => [{ role: "user", content }]),
+    );
+    assert.deepEqual(
+      events
+        .filter((event) => event.type === "result")
+        .map(({ label, stats }) => [label, stats.tokens]),
+      [
+        ["JSON", 3],
+        ["JavaScript", 3],
+        ["Story", 3],
+      ],
+    );
+    assert.equal(events.at(-1).type, "finished");
+  }
 });
 
 test("highlighting preserves every streaming prefix and the exact code to copy", () => {

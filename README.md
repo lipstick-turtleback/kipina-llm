@@ -47,7 +47,8 @@ remaining download size. No Python, API key or local model files are needed.
   or Escape to stop. Copy a whole reply or just one code block. Fenced
   JavaScript, Python and JSON have light syntax highlighting.
 - **Benchmark** runs three [fixed prompts](examples/chat/bench.js) for up to
-  128 tokens each. Use **Change mode** and load again to fill the other column.
+  512 output tokens each in **Extended** or 128 in **Quick**. Results are
+  separate for each length. Use **Change mode** and load again to fill the other column.
   The two modes share the downloaded LFM3 weights. Results stay in the tab.
   The benchmark uses its own prompts and leaves the conversation intact.
 

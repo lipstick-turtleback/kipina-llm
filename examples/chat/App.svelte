@@ -3,6 +3,7 @@
   import { findProblem } from "kipina-llm/support";
   import { onMount, tick } from "svelte";
   import Benchmark from "./Benchmark.svelte";
+  import { lengths } from "./bench.js";
   import Copy from "./Copy.svelte";
   import Icon from "./Icon.svelte";
   import { pickIdeas } from "./ideas.js";
@@ -30,8 +31,14 @@
   let progress = $state(0);
   let draft = $state("");
   let turns = $state([]);
-  let results = $state({ plain: {}, spark: {} });
-  let running = $state("");
+  let length = $state("Extended");
+  let scores = $state(
+    Object.fromEntries(
+      Object.keys(lengths).map((key) => [key, { plain: {}, spark: {} }]),
+    ),
+  );
+  let results = $derived(scores[length]);
+  let running = $state(null);
   let busy = $derived(["loading", "writing", "testing"].includes(phase));
   let loaded = $derived(["ready", "writing", "testing"].includes(phase));
   let bench = $derived(page === "Benchmark");
@@ -90,7 +97,7 @@
       worker.terminate();
       worker = undefined;
     }
-    running = "";
+    running = null;
     await check();
     if (message) failed = message;
   }
@@ -142,7 +149,7 @@
         scroll();
         break;
       case "running":
-        running = data.label;
+        running = data;
         break;
       case "result":
         results[mode][data.label] = data.stats;
@@ -153,10 +160,10 @@
         if (phase === "writing") draft = turns.pop().question;
         failed = data.aborted ? "" : data.message;
         phase = "ready";
-        running = "";
+        running = null;
         break;
       case "finished":
-        running = "";
+        running = null;
         phase = "ready";
         break;
     }
@@ -178,7 +185,7 @@
     phase = "testing";
     results[mode] = {};
     failed = "";
-    worker.postMessage({ type: "bench" });
+    worker.postMessage({ type: "bench", length });
   }
   function stop() {
     if (!busy) return;
@@ -337,7 +344,16 @@
   {#if failed}<p class="error" role="alert">{failed}</p>{/if}
 
   {#if bench}
-    <Benchmark {loaded} {running} {results} {mode} {busy} {run} {stop} />
+    <Benchmark
+      bind:length
+      {loaded}
+      {running}
+      {results}
+      {mode}
+      {busy}
+      {run}
+      {stop}
+    />
   {:else if loaded}
     {#if !turns.length}
       <section class="empty">

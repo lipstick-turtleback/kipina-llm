@@ -1,6 +1,6 @@
 import { Lfm3, TooLongError } from "kipina-llm";
 
-import { limit, metrics, prompts } from "./bench.js";
+import { benchmark, metrics } from "./bench.js";
 
 const instructions = [
   { role: "system", content: "Answer briefly and kindly." },
@@ -57,24 +57,6 @@ async function chat(content, think, signal) {
   });
 }
 
-async function benchmark(signal) {
-  for (const [label, content] of prompts) {
-    postMessage({ type: "running", label });
-    const started = performance.now();
-    let first, last, answer;
-    for await (answer of lfm.chat(
-      [...instructions, { role: "user", content }],
-      { signal, maxTokens: limit },
-    )) {
-      last = performance.now();
-      first ??= last;
-    }
-    const stats = metrics(started, first, last, answer.tokens.length - 2);
-    postMessage({ type: "result", label, stats });
-  }
-  postMessage({ type: "finished" });
-}
-
 self.onmessage = async ({ data }) => {
   if (data.type === "stop") return active?.abort();
   if (active) return;
@@ -87,7 +69,10 @@ self.onmessage = async ({ data }) => {
     if (data.type === "load") {
       messages = [...instructions, ...data.history];
       await start(data.drafter, active.signal);
-    } else if (data.type === "bench") await benchmark(active.signal);
+    } else if (data.type === "bench")
+      await benchmark(lfm, data.length, active.signal, (message) =>
+        postMessage(message),
+      );
     else if (data.type === "chat")
       await chat(data.content, data.think, active.signal);
   } catch (error) {
