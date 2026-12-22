@@ -9,6 +9,7 @@
       "!src/catalog.js"
     ]
   },
+  "html": { "experimentalFullSupportEnabled": true },
   "formatter": {
     "enabled": false
   },

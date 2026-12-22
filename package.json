@@ -47,10 +47,17 @@
     "node": ">=24.2"
   },
   "scripts": {
-    "example": "vite examples/chat",
-    "test": "node --test \"test/*.test.js\"",
+    "start": "npm run dev --",
+    "dev": "vite examples/chat",
+    "example": "npm run dev --",
+    "build": "vite build examples/chat",
+    "preview": "vite preview examples/chat",
+    "serve": "npm run build && npm run preview --",
+    "lint": "biome check && prettier --check .",
     "format": "biome check --write && prettier --write .",
-    "check": "biome check && prettier --check . && tsc -p test && vite build examples/chat && npm test",
+    "typecheck": "tsc -p test",
+    "test": "node --test \"test/*.test.js\"",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "graphs": "uv run scripts/make-graphs.py",
     "catalog": "node scripts/make-catalog.js"
   },
@@ -61,7 +68,11 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@huggingface/jinja": "^0.5.13",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "marked": "^16.4.2",
     "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "svelte": "^5.63.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   }
