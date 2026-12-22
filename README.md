@@ -30,6 +30,32 @@ for await (const answer of lfm.chat(messages)) console.log(answer.content);
 [Apurini](https://apurini.vercel.app) is an app made with it. This is a project of
 my own and not by Liquid AI.
 
+## Try the demo
+
+From a checkout with Node 24.2 or newer, run
+
+```bash
+npm ci
+npm start
+```
+
+Open the local URL printed by Vite. Choose whether to use DSpark and start the
+download. The browser checks the files and caches them. The button shows the
+remaining download size. No Python, API key or local model files are needed.
+
+- **Chat** streams replies. Press Enter to send, Shift+Enter for a new line,
+  or Stop to interrupt. Fenced JavaScript, Python and JSON have a Copy button
+  and light syntax highlighting.
+- **Benchmark** runs three [fixed prompts](examples/chat/bench.js) for up to
+  128 tokens each. Use **Change mode** and load again to fill the other column.
+  The two modes share the downloaded LFM3 weights. Results stay in the tab.
+  The benchmark uses its own prompts and leaves the conversation intact.
+
+The time in milliseconds is the wait for the first generated token after the
+model is ready. Speed counts the remaining tokens divided by the time from the
+first to the last. Compare several runs with the tab in front. The drafter
+adapts as it runs, and the two modes can produce different text.
+
 ## Install
 
 ```bash
@@ -55,12 +81,8 @@ browsers, other systems, phones and other bundlers.
 ## Use it
 
 Run it in a [worker](examples/chat/worker.js). Otherwise the page can freeze for a
-moment while the model is loaded. [examples/chat](examples/chat) is a whole chat in
-three small files:
-
-```bash
-npm run example
-```
+moment while the model is loaded. The [demo](examples/chat) uses Svelte and
+Marked for its interface. Neither is required by the engine.
 
 A chat that goes on:
 
@@ -125,17 +147,36 @@ LFM3 is small, so it can be wrong. It knows 16 languages.
 
 ## Work on it
 
-It needs Node 24 or newer.
+Run commands from the repository root. CI uses `npm ci` and `npm run check`.
 
-| Command           | What it does                                                    |
-| ----------------- | --------------------------------------------------------------- |
-| `npm run example` | The example, with changes shown at once                         |
-| `npm test`        | The tests                                                       |
-| `npm run check`   | Everything that has to be right: lint, format, types, tests     |
-| `npm run graphs`  | Makes the graphs again (needs [uv](https://docs.astral.sh/uv/)) |
-| `npm run catalog` | Writes down the files to download and their checksums           |
+| Command             | What it does                                                                        |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `npm start`         | Start the development server. `npm run dev` and `npm run example` also work         |
+| `npm run build`     | Build the unminified demo into `dist/`                                              |
+| `npm run serve`     | Build and preview locally. Use `npm run preview` to reuse an existing build         |
+| `npm run check`     | Run lint, type checks, tests and the demo build                                     |
+| `npm run lint`      | Check code and formatting                                                           |
+| `npm run format`    | Apply automatic fixes and formatting                                                |
+| `npm run typecheck` | Check the package’s TypeScript usage examples                                       |
+| `npm test`          | Run the Node tests. The tokenizer integration test skips without local weights      |
+| `npm run graphs`    | Regenerate the ONNX graphs and weight layouts with [uv](https://docs.astral.sh/uv/) |
+| `npm run catalog`   | Recalculate file sizes and piece checksums                                          |
 
-The last two need the models in `models/`:
+### Deploy the demo on Vercel
+
+Import the repository with its root directory unchanged. [vercel.json](vercel.json)
+selects Vite, `npm run build` and `dist/` as the static output. The demo needs no
+server functions or environment variables. The browser downloads weights directly
+from Hugging Face when the visitor chooses to load the model. The build includes
+the graphs, WebAssembly engine and licence texts. Keep `models/` out of deployments.
+
+### Rebuild the model files
+
+The Python [graph generator](scripts/make-graphs.py) only runs when a maintainer
+changes the ONNX graphs or weight layout. The generated files are checked in.
+For normal development, installation and deployment, skip this section.
+
+The graph and catalog commands use these files in `models/`.
 
 | File                                      | From                                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -150,7 +191,7 @@ differ from the catalog are refused, and a test says so first.
 src/            the engine
 graphs/         the changed graphs of LFM3 and the drafter
 docs/           the API, and how it works
-examples/       a small chat
+examples/       the chat and benchmark demo
 scripts/        makes the graphs and the catalog
 licences/       of what others made
 test/           tests for Node's own test runner
