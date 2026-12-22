@@ -1,0 +1,5 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+# Kept byte for byte: they are checked when they arrive.
+graphs/*.onnx binary
+graphs/dspark.json -text

@@ -1,0 +1,68 @@
+{
+  "name": "lfm3-webgpu",
+  "version": "1.0.0",
+  "description": "Run Liquid AI's LFM3 1.7B in the browser on WebGPU, with the DSpark drafter for faster answers (speculative decoding).",
+  "keywords": [
+    "lfm3",
+    "liquid-ai",
+    "llm",
+    "webgpu",
+    "onnx",
+    "speculative-decoding",
+    "dspark",
+    "browser",
+    "local-ai",
+    "offline"
+  ],
+  "license": "SEE LICENSE IN README.md",
+  "author": "Ruslan Zhovtonoha (https://www.linkedin.com/in/rs-js/)",
+  "homepage": "https://github.com/lipstick-turtleback/lfm3-webgpu#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lipstick-turtleback/lfm3-webgpu.git"
+  },
+  "bugs": "https://github.com/lipstick-turtleback/lfm3-webgpu/issues",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./files": {
+      "types": "./src/files.d.ts",
+      "default": "./src/files.js"
+    },
+    "./support": {
+      "types": "./src/support.d.ts",
+      "default": "./src/support.js"
+    }
+  },
+  "files": [
+    "src",
+    "graphs",
+    "docs",
+    "licences"
+  ],
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "example": "vite examples/chat",
+    "test": "node --test \"test/*.test.js\"",
+    "format": "biome check --write && prettier --write .",
+    "check": "biome check && prettier --check . && tsc -p test && vite build examples/chat && npm test",
+    "graphs": "uv run scripts/make-graphs.py",
+    "catalog": "node scripts/make-catalog.js"
+  },
+  "dependencies": {
+    "@huggingface/tokenizers": "^0.2.0",
+    "onnxruntime-web": "1.31.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@huggingface/jinja": "^0.5.13",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

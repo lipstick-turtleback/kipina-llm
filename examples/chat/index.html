@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>LFM3 in the browser</title>
+    <style>
+      body {
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        font: 1rem/1.5 system-ui;
+        color-scheme: light dark;
+      }
+      #chat p {
+        white-space: pre-wrap;
+      }
+      .user {
+        font-weight: 600;
+      }
+      form {
+        display: flex;
+        gap: 0.5rem;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+      }
+      input,
+      button {
+        padding: 0.5rem;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>LFM3 in the browser</h1>
+    <p id="status">Looking at your graphics chip…</p>
+    <button id="load" type="button" hidden>Download 1.3 GB and start</button>
+    <div id="chat"></div>
+    <form hidden>
+      <input aria-label="Your question" placeholder="Ask something" required />
+      <button type="submit">Send</button>
+    </form>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+dist/
+models
+package-lock.json
+# Kept byte for byte: they are checked when they arrive (scripts/make-catalog.js).
+graphs/*.onnx
+graphs/dspark.json
+src/catalog.js
+# Liquid’s own.
+test/chat-template.jinja
