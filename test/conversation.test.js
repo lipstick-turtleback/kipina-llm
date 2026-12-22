@@ -6,7 +6,6 @@ import { Template } from "@huggingface/jinja";
 import { Tokenizer } from "@huggingface/tokenizers";
 import {
   conversationIds,
-  fittingIds,
   readAnswer,
   thinkEnd,
   thinkStart,
@@ -135,7 +134,7 @@ test("the oldest questions go when a conversation gets too long", () => {
   const ids = (list) => conversationIds(letters, { messages: list });
   const all = ids(messages);
   const last = ids([system, note, chat[2]]);
-  const fit = (room) => fittingIds(letters, { messages }, room);
+  const fit = (room) => conversationIds(letters, { messages }, room);
   assert.deepEqual(fit(all.length), all);
   assert.deepEqual(fit(all.length - 1), last);
   assert.equal(fit(last.length - 1), undefined);
@@ -180,4 +179,33 @@ test("the real tokenizer agrees", { skip: missing && "no models/" }, () => {
   }).ids;
   assert.deepEqual(conversationIds(tokenizer, { messages: chat }), whole);
   assert.ok(whole.includes(thinkStart) && whole.includes(thinkEnd));
+});
+
+test("fitting many turns tokenizes each message only once", () => {
+  const notes = [
+    { role: "system", content: "Note 1" },
+    { role: "system", content: "Note 2" },
+  ];
+  const tail = [...notes, chat[2]];
+  const messages = [
+    system,
+    ...Array(200).fill(chat.slice(0, 2)).flat(),
+    ...tail,
+  ];
+  const wanted = conversationIds(letters, {
+    messages: [system, ...tail],
+    tools,
+  });
+  let calls = 0;
+  const tokenizer = {
+    encode(text) {
+      calls++;
+      return letters.encode(text);
+    },
+  };
+  assert.deepEqual(
+    conversationIds(tokenizer, { messages, tools }, wanted.length),
+    wanted,
+  );
+  assert.ok(calls < messages.length * 3);
 });

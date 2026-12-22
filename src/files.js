@@ -24,3 +24,11 @@ export const files = {
   model: catalog.model.map(withAddress),
   drafter: catalog.drafter.map(withAddress),
 };
+
+// Exactly what Lfm3.load will use, including only one of the target graphs.
+export function filesFor({ drafter = true } = {}) {
+  const unused = drafter ? "plain.onnx" : "verify.onnx";
+  return [...files.model, ...(drafter ? files.drafter : [])].filter(
+    ({ name }) => name !== unused,
+  );
+}

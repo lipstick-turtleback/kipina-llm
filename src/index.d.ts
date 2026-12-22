@@ -38,7 +38,7 @@ export interface LoadOptions {
   drafter?: boolean;
   /** Called while the files are downloaded, with numbers of bytes. */
   onProgress?: (progress: { loaded: number; total: number }) => void;
-  /** Stops the download. The next one goes on from there. */
+  /** Cancels loading between stages, including an active download. */
   signal?: AbortSignal;
   /** Gets a file in another way. Nothing is downloaded or kept then. */
   file?: (file: ModelFile) => Uint8Array | Promise<Uint8Array>;
@@ -48,8 +48,10 @@ export interface ChatOptions {
   /** Whether to think first: better at sums and puzzles, but slower. */
   think?: boolean;
   tools?: Tool[];
-  /** The most tokens to write, thoughts included. */
+  /** A non-negative integer. Includes thought tokens. */
   maxTokens?: number;
+  /** Stops between GPU steps. The stream throws the signal's reason. */
+  signal?: AbortSignal;
 }
 
 export declare class Lfm3 {
@@ -69,7 +71,7 @@ export declare class Lfm3 {
   /** Reads the instructions of a chat to come, so that it starts sooner. */
   prepare(messages: Message[], options?: { tools?: Tool[] }): Promise<void>;
 
-  /** Frees the memory of the graphics chip. */
+  /** Waits for active work, then frees GPU resources. Safe to repeat. */
   dispose(): Promise<void>;
 }
 

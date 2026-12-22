@@ -452,6 +452,22 @@ angles is made for the 4,352 positions it can need, not for 32,768.
 | First word in a new chat       |  0.6 s | 0.1 s |
 | From opening to being prepared |  3.4 s | 2.9 s |
 
+A later change shortened warm-up. Two tokens exercise prompt reading and
+single-token decoding. With DSpark the engine allows six, so it can also
+run a draft and verify several guesses. The table below includes the shared
+vocabulary and the faster DSpark conversion described above.
+
+| Engine setup through the first token | Before |  After |
+| ------------------------------------ | -----: | -----: |
+| LFM3 alone                           | 665 ms | 308 ms |
+| With DSpark                          | 794 ms | 426 ms |
+
+These are medians of three repeat loads on an M4 in headless Chrome 159 after
+one initial run. Timing starts at `Model.load`, with files and tokenizer already
+in memory, and ends at the first token of a short JavaScript prompt. Both
+versions used the same warm browser runtime. This excludes downloads and cache
+reads. The first token after setup still took about 88 ms.
+
 ## Is it still LFM3?
 
 Every token is LFM3's own choice, with or without the drafter. The text can still

@@ -4,13 +4,13 @@ import { writeAnswer } from "./answer.js";
 import {
   conversationIds,
   firstTurnEnd,
-  fittingIds,
   readAnswer,
   thinkStart,
 } from "./conversation.js";
 import {
   download,
   files,
+  filesFor,
   kept,
   namesIn,
   openStore,
@@ -35,7 +35,9 @@ async function getAll(wanted, { onProgress, signal }) {
   const total = wanted.reduce((sum, file) => sum + file.size, 0);
   let loaded = wanted.reduce((sum, file) => sum + kept(here, file), 0);
   onProgress?.({ loaded, total });
-  for (const file of wanted)
+  for (const file of wanted) {
+    signal?.throwIfAborted();
+    if (kept(here, file) === file.size) continue;
     await download(store, file, {
       signal,
       onBytes: (bytes) => {
@@ -43,6 +45,7 @@ async function getAll(wanted, { onProgress, signal }) {
         onProgress?.({ loaded, total });
       },
     });
+  }
   return (file) => read(store, file);
 }
 
@@ -50,27 +53,33 @@ export class Lfm3 {
   #model;
   #tokenizer;
   #before = Promise.resolve(); // It does one thing at a time.
+  #closing;
+
+  constructor(model, tokenizer) {
+    this.#model = model;
+    this.#tokenizer = tokenizer;
+  }
 
   static async load({ drafter = true, file, onProgress, signal } = {}) {
-    // Each way to run it has its own graph.
-    const unused = drafter ? "plain.onnx" : "verify.onnx";
-    const wanted = [...files.model, ...(drafter ? files.drafter : [])].filter(
-      ({ name }) => name !== unused,
-    );
+    signal?.throwIfAborted();
+    const wanted = filesFor({ drafter });
     const get = file ?? (await getAll(wanted, { onProgress, signal }));
-    const lfm = new Lfm3();
     // All at the same time: the big files go on while the tokenizer is made.
-    const parts = Object.fromEntries(
-      wanted.map((f) => [f.name, Promise.resolve(get(f))]),
-    );
+    const fetchPart = async (f) => {
+      const bytes = await get(f);
+      if (!(bytes instanceof Uint8Array) || bytes.length !== f.size)
+        throw new RangeError(`Expected ${f.size} bytes for ${f.name}`);
+      return bytes;
+    };
+    const parts = Object.fromEntries(wanted.map((f) => [f.name, fetchPart(f)]));
     const makeTokenizer = async () => {
       const [words, settings] = await Promise.all([
         parts["tokenizer.json"],
         parts["tokenizer_config.json"],
       ]);
-      lfm.#tokenizer = new Tokenizer(json(words), json(settings));
+      return new Tokenizer(json(words), json(settings));
     };
-    const [engine, weights, graph, gguf, layout, drafterGraph] =
+    const [engine, weights, graph, gguf, layout, drafterGraph, tokenizer] =
       await Promise.all([
         parts["engine.wasm"],
         parts["model_q4f16.onnx_data"],
@@ -80,25 +89,38 @@ export class Lfm3 {
         parts["dspark.onnx"],
         makeTokenizer(),
       ]);
-    lfm.#model = await Model.load({
+    signal?.throwIfAborted();
+    const model = await Model.load({
       engine,
       graph,
       weights,
       drafter: drafter && { gguf, layout: json(layout), graph: drafterGraph },
     });
-    await lfm.#warmUp();
-    return lfm;
+    const lfm = new Lfm3(model, tokenizer);
+    try {
+      signal?.throwIfAborted();
+      await lfm.#warmUp();
+      signal?.throwIfAborted();
+      return lfm;
+    } catch (error) {
+      await lfm.dispose();
+      throw error;
+    }
   }
 
   // The graphics card prepares each kind of calculation the first time.
   async #warmUp() {
     const { ids } = this.#tokenizer.encode("One, two, three, four, five");
-    for await (const _ of this.#model.write(ids, { max: 24 }));
+    // The prompt gives the first token, a single read gives the second,
+    // and the third runs the drafter and verifies its guesses.
+    const max = this.#model.drafter ? 6 : 2;
+    for await (const _ of this.#model.write(ids, { max }));
     this.#model.pace = new Pace(); // Those times say nothing about later ones.
   }
 
   // Waits until what was asked before is done. Call the result when ready.
   async #turn() {
+    if (this.#closing) throw new Error("Lfm3 has been disposed");
     const before = this.#before;
     const { promise, resolve } = Promise.withResolvers();
     this.#before = promise;
@@ -108,12 +130,19 @@ export class Lfm3 {
 
   // Answers the last message. Each step gives the answer so far, and the last
   // one is the whole answer: a message to add to the others.
-  async *chat(messages, { think = false, tools, maxTokens } = {}) {
+  async *chat(messages, { think = false, tools, maxTokens, signal } = {}) {
+    signal?.throwIfAborted();
+    if (
+      maxTokens !== undefined &&
+      (!Number.isSafeInteger(maxTokens) || maxTokens < 0)
+    )
+      throw new RangeError("maxTokens must be a non-negative integer");
     const done = await this.#turn();
     try {
+      signal?.throwIfAborted();
       const model = this.#model;
       const tokenizer = this.#tokenizer;
-      const ids = fittingIds(
+      const ids = conversationIds(
         tokenizer,
         { messages, tools, think },
         model.capacity - roomForAnswer,
@@ -130,11 +159,15 @@ export class Lfm3 {
       for await (const fresh of writeAnswer(model, ids, {
         think,
         max: maxTokens,
+        signal,
       })) {
+        signal?.throwIfAborted();
         empty = false;
         tokens.push(...fresh);
         yield soFar();
+        signal?.throwIfAborted();
       }
+      signal?.throwIfAborted();
       if (empty) yield soFar();
     } finally {
       done();
@@ -154,8 +187,12 @@ export class Lfm3 {
   }
 
   // Frees the memory of the graphics card. It can't be used after that.
-  async dispose() {
-    await this.#turn();
-    await this.#model.dispose();
+  dispose() {
+    this.#closing ??= this.#before.then(() => {
+      const model = this.#model;
+      this.#model = this.#tokenizer = undefined;
+      return model.dispose();
+    });
+    return this.#closing;
   }
 }

@@ -34,7 +34,7 @@ It gives nothing when all is well. Otherwise it is one of these:
 | ------------ | ------------------------------------------------------------------------------------------------------------ |
 | `drafter`    | `false` leaves the drafter out. That saves 193 MB, but most answers are slower                               |
 | `onProgress` | Gets `{ loaded, total }` in bytes during the download                                                        |
-| `signal`     | An `AbortSignal` that stops the download. The next one goes on from there                                    |
+| `signal`     | An `AbortSignal` cancels downloads or stops loading between stages. Saved pieces are reused                  |
 | `file`       | Gets each file in your own way: see [below](#your-own-download). Without it, the package downloads and keeps |
 
 ## `lfm.chat(messages, options)`
@@ -49,13 +49,33 @@ for await (answer of lfm.chat(messages)) show(answer.content);
 messages.push(answer, { role: "user", content: "And at sunset?" });
 ```
 
-To stop early, leave the loop with `break`.
+To stop early, leave the loop with `break` or pass an `AbortSignal`. A stop
+button can cancel a running answer between GPU steps. Keep the last snapshot
+if you want the partial answer. The engine is ready for another question once
+the stream closes.
 
-| Option      | What it does                                                                     |
-| ----------- | -------------------------------------------------------------------------------- |
-| `think`     | Lets it think first: better at sums and puzzles, but slower                      |
-| `tools`     | What it may ask you to look up or do: see [below](#tools)                        |
-| `maxTokens` | The most tokens to write, thoughts included. A token is a word or a part of one. |
+```js
+const controller = new AbortController();
+stopButton.onclick = () => controller.abort();
+try {
+  for await (const answer of lfm.chat(messages, {
+    signal: controller.signal,
+  })) {
+    show(answer.content);
+  }
+} catch (error) {
+  if (error !== controller.signal.reason) throw error;
+} finally {
+  stopButton.onclick = null;
+}
+```
+
+| Option      | What it does                                                                        |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `think`     | Lets it think first: better at sums and puzzles, but slower                         |
+| `tools`     | What it may ask you to look up or do: see [below](#tools)                           |
+| `maxTokens` | A non-negative integer, including thought tokens. Zero returns an empty answer.     |
+| `signal`    | Cancels generation. The stream throws the signal’s reason, usually an `AbortError`. |
 
 An answer has:
 
@@ -118,8 +138,10 @@ tools.
 
 ## `lfm.dispose()`
 
-Frees the memory of the graphics chip. To be sure that all of it is free, also end
-the worker.
+Waits for earlier work and releases GPU resources. Finish the stream or leave
+its loop before awaiting disposal. Repeated calls share the same promise.
+New calls to `prepare` or `chat` after disposal starts reject. End the worker to
+release the rest of the runtime.
 
 ## Your own download
 
@@ -128,14 +150,19 @@ download and keep them. This way a page can show the download without loading th
 engine, or keep other big files in the same way:
 
 ```js
-import { download, files, openStore, read } from "kipina-llm/files";
+import { download, filesFor, openStore, read } from "kipina-llm/files";
 
 const store = await openStore("my-models");
-for (const file of [...files.model, ...files.drafter])
+for (const file of filesFor())
   await download(store, file, { onBytes: (bytes) => count(bytes) });
 
 const lfm = await Lfm3.load({ file: (file) => read(store, file) });
 ```
+
+`filesFor()` selects only the files for the default engine. For LFM3 alone,
+pass `{ drafter: false }` to both `filesFor` and `Lfm3.load`. A custom `file`
+callback must return a `Uint8Array` of the requested size. The callback is
+responsible for checking the contents. The built-in `download` does that for you.
 
 Each file has a `name`, `url`, `size` and the SHA-256 of its `pieces` of 8 MB. All
 functions are described in [files.d.ts](../src/files.d.ts).

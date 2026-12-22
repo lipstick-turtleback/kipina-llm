@@ -45,3 +45,6 @@ export declare function read(
 
 /** Deletes everything that doesn't belong to `files`. */
 export declare function tidy(store: Cache, files: ModelFile[]): Promise<void>;
+
+/** The exact set of files Lfm3.load needs for the chosen mode. */
+export declare function filesFor(options?: { drafter?: boolean }): ModelFile[];

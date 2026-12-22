@@ -30,7 +30,11 @@ const callText = ({ name, args }) =>
 // `tokens` are those that LFM3 wrote, from its first <think> on. With them it
 // needn't read its own words again. Its thoughts are left out once the next
 // question is there, as in the template.
-export function conversationIds(tokenizer, { messages, tools, think }) {
+export function conversationIds(
+  tokenizer,
+  { messages, tools, think },
+  room = Infinity,
+) {
   const encode = (text) =>
     tokenizer.encode(text, { add_special_tokens: false }).ids;
   const instructed = messages[0]?.role === "system";
@@ -41,9 +45,15 @@ export function conversationIds(tokenizer, { messages, tools, think }) {
     .filter(Boolean)
     .join("\n\n");
   const ids = encode(`<|startoftext|>${about ? turn("system", about) : ""}`);
+  const prefix = ids.length;
+  const starts = [];
+  let note;
   const question = messages.findLastIndex((m) => m.role === "user");
   messages.forEach(({ role, content, call, tokens }, i) => {
     if (i === 0 && instructed) return;
+    // Keep a note with the question after it, including consecutive notes.
+    if (role === "user") starts.push(note ?? ids.length);
+    note = role === "system" ? (note ?? ids.length) : undefined;
     if (role === "tool")
       ids.push(
         ...encode(
@@ -65,7 +75,11 @@ export function conversationIds(tokenizer, { messages, tools, think }) {
   ids.push(
     ...encode(`<|im_start|>assistant\n<think>${think ? "" : "</think>"}`),
   );
-  return ids;
+  if (ids.length <= room) return ids;
+  // Drop whole turns without encoding the remaining messages again.
+  const excess = ids.length - room;
+  const from = starts.find((at, i) => i > 0 && at - prefix >= excess);
+  if (from !== undefined) return ids.slice(0, prefix).concat(ids.slice(from));
 }
 
 // Whether an answer has thoughts. Sometimes LFM3 thinks first even when it
@@ -78,24 +92,6 @@ const thoughtsIn = (tokens) =>
 // are the instructions: every chat begins with them.
 export const firstTurnEnd = (ids) => ids.indexOf(stop) + 2; // With a new line.
 export const lastTurnEnd = (ids) => ids.lastIndexOf(stop) + 2;
-
-// Forgets the oldest questions when a conversation gets too long to read, but
-// not the instructions. Returns nothing when even the last question alone is.
-export function fittingIds(tokenizer, { messages, ...rest }, room) {
-  const instructions = messages[0]?.role === "system" ? [messages[0]] : [];
-  let others = messages.slice(instructions.length);
-  for (;;) {
-    const all = [...instructions, ...others];
-    const ids = conversationIds(tokenizer, { ...rest, messages: all });
-    if (ids.length <= room) return ids;
-    const first = others.findIndex((m) => m.role === "user");
-    let next = others.findIndex((m, i) => i > first && m.role === "user");
-    if (next < 0) return;
-    // A note belongs to the question after it.
-    while (others[next - 1].role === "system") next--;
-    others = others.slice(next);
-  }
-}
 
 // Splits what LFM3 wrote into its thoughts, its answer and the tool it calls.
 export function readAnswer(tokenizer, tokens) {
