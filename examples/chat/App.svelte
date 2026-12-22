@@ -5,6 +5,7 @@
   import Benchmark from "./Benchmark.svelte";
   import Copy from "./Copy.svelte";
   import Icon from "./Icon.svelte";
+  import { pickIdeas } from "./ideas.js";
   import Markdown from "./Markdown.svelte";
   import Ribbon from "./Ribbon.svelte";
   import spark from "./spark.svg";
@@ -17,11 +18,7 @@
     "no-16-bit": "This GPU does not support 16-bit shaders.",
     "too-small": "This GPU cannot hold the model’s largest buffer.",
   };
-  const ideas = [
-    "Explain why sunsets are red",
-    "Write a haiku about snow",
-    "List five cities as JSON",
-  ];
+  let ideas = $state.raw(pickIdeas());
   let worker, end;
   let input = $state();
   let page = $state("Chat");
@@ -79,6 +76,7 @@
   }
 
   function clear() {
+    ideas = pickIdeas(ideas);
     turns = [];
     draft = "";
     failed = "";

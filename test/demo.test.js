@@ -2,6 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { metrics } from "../examples/chat/bench.js";
 import { highlight } from "../examples/chat/highlight.js";
+import { pickIdeas } from "../examples/chat/ideas.js";
+
+test("each new chat draws one fresh idea from each of three pools", () => {
+  const all = new Set();
+  for (let i = 0; i < 10; i++) {
+    const random = () => (i + 0.5) / 10;
+    const ideas = pickIdeas([], random);
+    assert.equal(ideas.length, 3);
+    for (const idea of ideas) all.add(idea);
+    for (const next of pickIdeas(ideas, random)) {
+      assert.ok(!ideas.includes(next));
+    }
+  }
+  assert.equal(all.size, 30);
+});
 
 test("the benchmark separates first-token latency from generation speed", () => {
   assert.deepEqual(metrics(5, 105, 605, 51), {
