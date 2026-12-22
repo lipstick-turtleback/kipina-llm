@@ -13,7 +13,7 @@ export declare const files: { model: ModelFile[]; drafter: ModelFile[] };
 /** The bytes in each piece of a file. */
 export declare const pieceSize: number;
 
-/** Opens a place in the browser's Cache Storage, "lfm3-webgpu" by default. */
+/** Opens a place in the browser's Cache Storage, "kipina-llm" by default. */
 export declare function openStore(name?: string): Promise<Cache>;
 
 /** The names of all pieces that are here, for `kept`. */

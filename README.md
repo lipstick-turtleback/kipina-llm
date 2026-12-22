@@ -1,15 +1,16 @@
-# lfm3-webgpu
+# Kipinä
 
-[![Check](https://github.com/lipstick-turtleback/lfm3-webgpu/actions/workflows/check.yml/badge.svg)](https://github.com/lipstick-turtleback/lfm3-webgpu/actions/workflows/check.yml)
+[![Check](https://github.com/lipstick-turtleback/kipina-llm/actions/workflows/check.yml/badge.svg)](https://github.com/lipstick-turtleback/kipina-llm/actions/workflows/check.yml)
 
 **Run [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) by Liquid AI in the
 browser**, on the graphics chip through WebGPU. No server, no key, and no internet
 once it is downloaded. A second, small AI, the
 [DSpark](https://huggingface.co/LiquidAI/LFM3-1.7B-DSpark-GGUF) drafter, guesses
-the next words, and LFM3 checks several at once (speculative decoding).
+the next words, and LFM3 checks several at once (speculative decoding). _Kipinä_ is
+Finnish for “spark”.
 
 ```js
-import { Lfm3 } from "lfm3-webgpu";
+import { Lfm3 } from "kipina-llm";
 
 const lfm = await Lfm3.load();
 const messages = [{ role: "user", content: "Why is the sky blue?" }];
@@ -32,7 +33,7 @@ my own and not by Liquid AI.
 ## Install
 
 ```bash
-npm install github:lipstick-turtleback/lfm3-webgpu
+npm install github:lipstick-turtleback/kipina-llm
 ```
 
 It needs a bundler that understands `new URL("…", import.meta.url)`. With Vite, add
@@ -41,7 +42,7 @@ this to `vite.config.js`:
 ```js
 export default {
   worker: { format: "es" },
-  optimizeDeps: { exclude: ["lfm3-webgpu", "onnxruntime-web"] },
+  optimizeDeps: { exclude: ["kipina-llm", "onnxruntime-web"] },
 };
 ```
 
@@ -62,7 +63,7 @@ npm run example
 ### Look first whether it can run
 
 ```js
-import { findProblem } from "lfm3-webgpu/support";
+import { findProblem } from "kipina-llm/support";
 
 const problem = await findProblem();
 ```
@@ -172,12 +173,12 @@ the worker.
 
 ### Your own download
 
-`lfm3-webgpu/files` has the list of files, and what the package itself uses to
+`kipina-llm/files` has the list of files, and what the package itself uses to
 download and keep them. This way a page can show the download without loading the
 engine, or keep other big files in the same way:
 
 ```js
-import { download, files, openStore, read } from "lfm3-webgpu/files";
+import { download, files, openStore, read } from "kipina-llm/files";
 
 const store = await openStore("my-models");
 for (const file of [...files.model, ...files.drafter])

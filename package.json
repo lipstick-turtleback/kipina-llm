@@ -1,7 +1,7 @@
 {
-  "name": "lfm3-webgpu",
+  "name": "kipina-llm",
   "version": "1.0.0",
-  "description": "Run Liquid AI's LFM3 1.7B in the browser on WebGPU, with the DSpark drafter for faster answers (speculative decoding).",
+  "description": "Kipinä: run Liquid AI's LFM3 1.7B in the browser on WebGPU, faster with the DSpark drafter (speculative decoding).",
   "keywords": [
     "lfm3",
     "liquid-ai",
@@ -16,12 +16,12 @@
   ],
   "license": "SEE LICENSE IN README.md",
   "author": "Ruslan Zhovtonoha (https://www.linkedin.com/in/rs-js/)",
-  "homepage": "https://github.com/lipstick-turtleback/lfm3-webgpu#readme",
+  "homepage": "https://github.com/lipstick-turtleback/kipina-llm#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lipstick-turtleback/lfm3-webgpu.git"
+    "url": "git+https://github.com/lipstick-turtleback/kipina-llm.git"
   },
-  "bugs": "https://github.com/lipstick-turtleback/lfm3-webgpu/issues",
+  "bugs": "https://github.com/lipstick-turtleback/kipina-llm/issues",
   "type": "module",
   "exports": {
     ".": {

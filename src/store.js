@@ -6,7 +6,7 @@ export const pieceSize = 8 * 2 ** 20;
 const root = "https://kept.invalid/"; // Only a name; nothing is fetched there.
 const nameOf = (hash) => root + hash;
 
-export const openStore = (name = "lfm3-webgpu") => caches.open(name);
+export const openStore = (name = "kipina-llm") => caches.open(name);
 
 // The names of everything kept, to look files up in without asking each time.
 export const namesIn = async (store) =>

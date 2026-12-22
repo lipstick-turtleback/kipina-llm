@@ -1,7 +1,7 @@
 // Never run: npm run check looks whether the types fit how the package is used.
-import { findProblem, Lfm3, type Message, TooLongError } from "lfm3-webgpu";
-import { files, kept, namesIn, openStore, read } from "lfm3-webgpu/files";
-import type { Problem } from "lfm3-webgpu/support";
+import { findProblem, Lfm3, type Message, TooLongError } from "kipina-llm";
+import { files, kept, namesIn, openStore, read } from "kipina-llm/files";
+import type { Problem } from "kipina-llm/support";
 
 const problem: Problem | undefined = await findProblem();
 if (problem === "no-webgpu") throw Error(problem);

@@ -1,4 +1,4 @@
-import { Lfm3 } from "lfm3-webgpu";
+import { Lfm3 } from "kipina-llm";
 
 let lfm;
 

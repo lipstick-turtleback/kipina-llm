@@ -1,5 +1,5 @@
 // The page. LFM3 itself is in worker.js, so that the page never freezes.
-import { findProblem } from "lfm3-webgpu/support";
+import { findProblem } from "kipina-llm/support";
 
 const status = document.querySelector("#status");
 const load = document.querySelector("#load");
