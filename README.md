@@ -271,6 +271,14 @@ licences/       of what others made
 test/           tests for Node's own test runner
 ```
 
+## Related projects
+
+All of them run on your own device, in the browser.
+
+- [Lausu](https://lausu.vercel.app) ([code](https://github.com/lipstick-turtleback/lausu)): an app that reads Finnish and English texts aloud
+- [Apurini](https://apurini.vercel.app): an app with a helper that answers questions without internet
+- [Kaiku](https://github.com/lipstick-turtleback/kaiku-tts): Finnish and English speech as a package
+
 ## Licences
 
 The code is [MIT](LICENSE). LFM3 and its drafter are under the
