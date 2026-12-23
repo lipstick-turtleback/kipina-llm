@@ -28,9 +28,11 @@ export function half(number) {
 // Swap the middle nibbles of each pair of bytes, then the middle bytes.
 // The two halves now hold [0,1,2,3] and [16,17,18,19].
 function unpack(x) {
-  const y =
-    (x & 0xf00ff00f) | ((x & 0x0f000f00) >>> 4) | ((x & 0x00f000f0) << 4);
-  return (y & 0xff0000ff) | ((y >>> 8) & 0xff00) | ((y & 0xff00) << 8);
+  // XOR finds the differing bits. Flip them in both places to swap.
+  const nibbles = (x ^ (x >>> 4)) & 0x00f000f0;
+  const y = x ^ nibbles ^ (nibbles << 4);
+  const bytes = (y ^ (y >>> 8)) & 0xff00;
+  return y ^ bytes ^ (bytes << 8);
 }
 
 function q4(from, to, scales) {
@@ -44,13 +46,14 @@ function q4(from, to, scales) {
     i += blockSize, o += 16, s += 2
   ) {
     factors.setUint16(s, input.getUint16(i, true), true);
-    for (let j = 0; j < 2; j++) {
-      const start = i + 2 + j * 8;
-      const a = unpack(input.getUint32(start, true));
-      const b = unpack(input.getUint32(start + 4, true));
-      codes.setUint32(o + j * 4, (a & 0xffff) | (b << 16), true);
-      codes.setUint32(o + j * 4 + 8, (a >>> 16) | (b & 0xffff0000), true);
-    }
+    const a = unpack(input.getUint32(i + 2, true));
+    const b = unpack(input.getUint32(i + 6, true));
+    const c = unpack(input.getUint32(i + 10, true));
+    const d = unpack(input.getUint32(i + 14, true));
+    codes.setUint32(o, (a & 0xffff) | (b << 16), true);
+    codes.setUint32(o + 4, (c & 0xffff) | (d << 16), true);
+    codes.setUint32(o + 8, (a >>> 16) | (b & 0xffff0000), true);
+    codes.setUint32(o + 12, (c >>> 16) | (d & 0xffff0000), true);
   }
 }
 

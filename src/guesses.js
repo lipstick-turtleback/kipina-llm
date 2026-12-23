@@ -12,14 +12,15 @@ export function chain({ guesses: { data } }) {
   const size = shortlist * (2 + shortlist);
   let before = 0;
   let chance = 1;
-  for (let i = 0; i < data.length / size; i++) {
-    const [words, sure, scores] = [0, 1, 2 + before].map((part) => {
-      const from = i * size + part * shortlist;
-      return data.subarray(from, from + shortlist);
-    });
-    chance *= sure[before];
-    before = scores.indexOf(Math.max(...scores));
-    guesses.push(words[before]);
+  // Each position stores token IDs, confidences, then one score row per
+  // previous candidate. Scan that row in place, keeping the first tie.
+  for (let at = 0; at < data.length; at += size) {
+    chance *= data[at + shortlist + before];
+    const scores = at + (2 + before) * shortlist;
+    before = 0;
+    for (let i = 1; i < shortlist; i++)
+      if (data[scores + i] > data[scores + before]) before = i;
+    guesses.push(data[at + before]);
     chances.push(chance);
   }
   return { guesses, chances };

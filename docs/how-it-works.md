@@ -266,12 +266,41 @@ order. It puts the scale in front of its 16 bytes, and byte _i_ holds the weight
 _i_ and _i_ + 16. ONNX Runtime wants all scales apart, and each weight next to
 the one that follows it, two in a byte.
 
-[drafter-weights.js](../src/drafter-weights.js) reads four bytes at a time, swapping
-pairs of 4-bit numbers with shifts and masks. It writes the scale and the
-reordered weights in the same pass. On an M4 in Chrome 159 this took about
-70 ms for the full file, down from 137 ms with separate byte loops. No number is changed or rounded again. This way pages can use Liquid's
-own file, and I don't have to publish a changed copy. `dspark.json` says where
-each part goes.
+[drafter-weights.js](../src/drafter-weights.js) reads four bytes at a time.
+It swaps pairs of 4-bit numbers using XOR and shifts, then writes the scale
+and reordered weights in a single pass. The original weights keep their exact
+values. [dspark.json](../graphs/dspark.json) describes the output layout.
+
+### Would WebAssembly help?
+
+ONNX Runtime already uses WebAssembly and WebGPU. The separate CPU step worth
+testing was conversion of the DSpark weights. An experimental C kernel used
+128-bit Wasm SIMD shifts and a byte shuffle to repack one block at a time.
+It staged 4,096 blocks per call so the test included the cost of copying the
+input into Wasm memory.
+
+| Full DSpark conversion                               |  Median |
+| ---------------------------------------------------- | ------: |
+| Previous single-pass JavaScript                      | 64.1 ms |
+| JavaScript with four explicit 32-bit reads per block | 51.0 ms |
+| Wasm SIMD, copying the output back to JavaScript     | 37.2 ms |
+| Wasm SIMD, keeping the output in Wasm memory         | 32.0 ms |
+
+These are seven timed runs per variant in rotating order after one warm-up,
+in headless Chrome on an Apple M4. The GGUF was already in memory and the
+Wasm module was compiled. Timings include output allocation and conversion,
+excluding download, GPU upload and session creation. All 186,002,496 output
+bytes matched the previous implementation.
+
+Kipinä keeps the JavaScript converter. A second Wasm module would save about
+19 ms **once per load** in the best case here. The faster variant would also
+need testing with ONNX Runtime consuming that buffer. It would have no effect
+on generation speed.
+
+For each nine-position draft, scanning the score rows directly in JavaScript
+reduced the median time to select a chain from 5.13 to 0.24 microseconds
+on synthetic scores. GPU inference takes milliseconds per step, so optimizing
+this loop further is unlikely to change throughput measurably.
 
 ### The graph, built by hand
 
