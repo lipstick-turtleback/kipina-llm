@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { block, chain } from "../src/guesses.js";
+import { Model } from "../src/model.js";
 import { Pace } from "../src/pace.js";
 
 const alone = 15;
@@ -81,4 +82,36 @@ test("each guess follows the one before it", () => {
     assert.deepEqual(short.guesses, guesses.slice(0, length));
     assert.deepEqual(short.chances, chances.slice(0, length));
   }
+});
+
+test("fixed blocks verify the target's tokens and respect the remaining budget", async () => {
+  const model = new Model();
+  const lengths = [];
+  const reads = [];
+  Object.assign(model, {
+    capacity: 4096,
+    seen: [],
+    unseen: [],
+    drafter: {},
+    pace: new Pace(),
+    guess(_token, length) {
+      lengths.push(length);
+      // The drafter always predicts zero.
+      return { guesses: { data: new Float32Array(length * 32 * 34) } };
+    },
+    read(ids) {
+      this.reading = ids;
+      reads.push(ids.length);
+      // Reject the second guess in the first block.
+      return reads.length === 2 ? [0, 7, 8, 9] : ids.map(() => 0);
+    },
+  });
+  const output = await Array.fromAsync(
+    model.write([1], { max: 6, draftLength: 3 }),
+  );
+  assert.deepEqual(output, [[0], [0, 7], [0, 0, 0]]);
+  assert.deepEqual(lengths, [3, 3]);
+  assert.deepEqual(reads, [1, 4, 3]);
+  assert.deepEqual(model.seen, [1, 0, 0, 7, 0, 0]);
+  assert.equal(model.pace.guessing, false);
 });

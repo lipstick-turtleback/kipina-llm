@@ -3,8 +3,9 @@
   import { findProblem } from "kipina-llm/support";
   import { onMount, tick } from "svelte";
   import Benchmark from "./Benchmark.svelte";
-  import { lengths } from "./bench.js";
+  import { emptyResults } from "./bench.js";
   import Copy from "./Copy.svelte";
+  import DraftLength from "./DraftLength.svelte";
   import Icon from "./Icon.svelte";
   import { pickIdeas } from "./ideas.js";
   import Markdown from "./Markdown.svelte";
@@ -32,17 +33,15 @@
   let draft = $state("");
   let turns = $state([]);
   let length = $state("Extended");
-  let scores = $state(
-    Object.fromEntries(
-      Object.keys(lengths).map((key) => [key, { plain: {}, spark: {} }]),
-    ),
-  );
+  let selected = $state("Auto");
+  let scores = $state(emptyResults());
   let results = $derived(scores[length]);
   let running = $state(null);
   let busy = $derived(["loading", "writing", "testing"].includes(phase));
   let loaded = $derived(["ready", "writing", "testing"].includes(phase));
   let bench = $derived(page === "Benchmark");
-  let mode = $derived(drafter ? "spark" : "plain");
+  let mode = $derived(drafter ? selected : "plain");
+  let draftLength = $derived(typeof mode === "number" ? mode : undefined);
   let missing = $derived(
     filesFor({ drafter }).reduce((n, f) => n + f.size - kept(cached, f), 0),
   );
@@ -176,7 +175,7 @@
     turns.push({ question: content, content: "", thought: "", type: "text" });
     phase = "writing";
     draft = "";
-    worker.postMessage({ type: "chat", content, think });
+    worker.postMessage({ type: "chat", content, think, draftLength });
     scroll(true);
   }
 
@@ -185,7 +184,7 @@
     phase = "testing";
     results[mode] = {};
     failed = "";
-    worker.postMessage({ type: "bench", length });
+    worker.postMessage({ type: "bench", length, draftLength });
   }
   function stop() {
     if (!busy) return;
@@ -314,7 +313,14 @@
   {:else}
     <div class="row engine">
       <span class="status">
-        <b>LFM3 1.7B</b><span>{drafter ? "DSpark on" : "DSpark off"}</span>
+        <b>LFM3 1.7B</b>
+        <span>
+          {#if drafter && !bench}
+            <DraftLength bind:selected {busy} />
+          {:else}
+            {drafter ? "DSpark on" : "DSpark off"}
+          {/if}
+        </span>
       </span>
       <div>
         {#if !bench && turns.length}<button
@@ -346,6 +352,7 @@
   {#if bench}
     <Benchmark
       bind:length
+      bind:selected
       {loaded}
       {running}
       {results}

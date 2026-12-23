@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { benchmark, metrics, prompts } from "../examples/chat/bench.js";
+import {
+  benchmark,
+  emptyResults,
+  metrics,
+  prompts,
+} from "../examples/chat/bench.js";
 import { highlight } from "../examples/chat/highlight.js";
 import { pickIdeas } from "../examples/chat/ideas.js";
 
@@ -28,10 +33,20 @@ test("the benchmark separates first-token latency from generation speed", () => 
   assert.equal(metrics(5, 105, 105, 0), undefined);
 });
 
+test("the benchmark keeps plain, automatic and fixed results separate for each length", () => {
+  const scores = emptyResults();
+  scores.Quick[2].JSON = { speed: 90 };
+  assert.deepEqual(scores.Quick[3], {});
+  assert.deepEqual(scores.Quick.Auto, {});
+  assert.deepEqual(scores.Quick.plain, {});
+  assert.deepEqual(scores.Extended[2], {});
+});
+
 test("both benchmark lengths run the same isolated prompts and count actual output", async () => {
-  for (const [length, maxTokens] of [
-    ["Quick", 128],
-    ["Extended", 512],
+  for (const [length, maxTokens, draftLength] of [
+    ["Quick", 128, 2],
+    ["Extended", 512, 3],
+    ["Extended", 512, undefined],
   ]) {
     const { signal } = new AbortController();
     const events = [];
@@ -40,13 +55,16 @@ test("both benchmark lengths run the same isolated prompts and count actual outp
       async *chat(messages, options) {
         assert.equal(options.signal, signal);
         assert.equal(options.maxTokens, maxTokens);
+        assert.equal(options.draftLength, draftLength);
         inputs.push(messages);
         // Two template tokens precede the generated tokens in each snapshot.
         yield { tokens: [1, 2, 3] };
         yield { tokens: [1, 2, 3, 4, 5] };
       },
     };
-    await benchmark(lfm, length, signal, (event) => events.push(event));
+    await benchmark(lfm, { length, draftLength }, signal, (event) =>
+      events.push(event),
+    );
     assert.deepEqual(
       inputs,
       prompts.map(([, content]) => [{ role: "user", content }]),

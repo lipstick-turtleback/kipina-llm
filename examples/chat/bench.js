@@ -1,5 +1,17 @@
 // Both lengths and both engine modes use the same inputs.
 export const lengths = { Extended: 512, Quick: 128 };
+export const drafts = ["Auto", 2, 3, 4, 5, 6, 7, 8, 9];
+
+export function emptyResults() {
+  const modes = ["plain", ...drafts];
+  return Object.fromEntries(
+    Object.keys(lengths).map((length) => [
+      length,
+      Object.fromEntries(modes.map((mode) => [mode, {}])),
+    ]),
+  );
+}
+
 export const prompts = [
   [
     "JSON",
@@ -36,7 +48,7 @@ export function metrics(start, first, last, tokens) {
   };
 }
 
-export async function benchmark(lfm, length, signal, send) {
+export async function benchmark(lfm, { length, draftLength }, signal, send) {
   for (const [label, content] of prompts) {
     const report = (tokens) => send({ type: "running", label, tokens });
     report(0);
@@ -45,6 +57,7 @@ export async function benchmark(lfm, length, signal, send) {
     let first, last, answer;
     for await (answer of lfm.chat([{ role: "user", content }], {
       signal,
+      draftLength,
       maxTokens: lengths[length],
     })) {
       last = performance.now();

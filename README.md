@@ -96,18 +96,26 @@ if the model fails to load.
 
 Choose **Benchmark** and run **Extended** for up to 512 output tokens per task
 or **Quick** for 128. Use **Change mode** and load again to fill the second
-column. Both lengths use the same [three fixed prompts](examples/chat/bench.js)
+column. Both output limits use the same [three fixed prompts](examples/chat/bench.js)
 and keep separate results. Select a row to read its prompt.
 
-| Extended task                        | LFM3 alone | With DSpark |
+With DSpark loaded, use the dropdown in the table to switch between **Auto**
+and **2–9 draft tokens**. Run a second setting to see the
+[comparison table](.github/screenshots/draft-lengths.png). You can switch
+lengths without reloading. The selection also applies to chat.
+Auto adjusts how many guesses to check and when to pause. Fixed sizes change
+the number of predictions DSpark computes at each step and disable pauses.
+The [API](docs/api.md#lfmchatmessages-options) exposes this as `draftLength`.
+
+| Extended task                        | LFM3 alone | DSpark Auto |
 | ------------------------------------ | ---------: | ----------: |
 | Weather readings as JSON             |   67 tok/s |    94 tok/s |
 | Library lending system in JavaScript |   67 tok/s |    57 tok/s |
 | Short story                          |   67 tok/s |    54 tok/s |
 
 Medians of three runs per mode in headless Chrome 159 on an Apple M4, using local
-copies of the model files. All 18 replies reached 512 tokens. The screenshot shows
-one run. The timer starts after loading. **Time to first token** includes reading
+copies of the model files. All 18 replies reached 512 tokens. Screenshots show
+individual runs. The timer starts after loading. **Time to first token** includes reading
 the prompt. **Tokens per second** measures generation after that first token.
 A run measures speed only. It can stop in the middle of an answer.
 

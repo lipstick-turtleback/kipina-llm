@@ -1,9 +1,11 @@
 <script>
-  import { lengths, prompts } from "./bench.js";
+  import { drafts, lengths, prompts } from "./bench.js";
+  import DraftLength from "./DraftLength.svelte";
   import Icon from "./Icon.svelte";
 
   let {
     length = $bindable(),
+    selected = $bindable(),
     loaded,
     running,
     results,
@@ -17,8 +19,11 @@
     Math.max(
       1,
       ...Object.values(results.plain).map(speed),
-      ...Object.values(results.spark).map(speed),
+      ...Object.values(results[selected]).map(speed),
     ),
+  );
+  let compared = $derived(
+    drafts.filter((key) => Object.keys(results[key]).length),
   );
 </script>
 
@@ -43,11 +48,12 @@
   </p>
   <div class="panel table">
     <div class="grid headings">
-      <span>Prompt</span><span>LFM3 alone</span><span>+ DSpark</span>
+      <span>Prompt</span><span>LFM3 alone</span>
+      <span><DraftLength bind:selected {busy} /></span>
     </div>
     {#each prompts as [label, prompt]}
       {const plain = $derived(speed(results.plain[label]))}
-      {const spark = $derived(speed(results.spark[label]))}
+      {const spark = $derived(speed(results[selected][label]))}
       <details>
         <summary class="grid">
           <span class="task">
@@ -58,7 +64,7 @@
               </small>
             {/if}
           </span>
-          {#each ["plain", "spark"] as key}
+          {#each ["plain", selected] as key}
             {const stats = $derived(results[key][label])}
             <span class="reading">
               {#if running?.label === label && mode === key}
@@ -72,7 +78,10 @@
                 ></progress>
               {:else if stats}
                 <b>{stats.speed ?? "—"} <span>tok/s</span></b>
-                <span class={["meter", key]} aria-hidden="true">
+                <span
+                  class={["meter", { spark: key !== "plain" }]}
+                  aria-hidden="true"
+                >
                   <i style:width={`${(100 * speed(stats)) / peak}%`}></i>
                 </span>
                 <small>
@@ -97,8 +106,30 @@
         : "Run benchmark"}
     </button>
     <small class="note">
-      Change mode to compare. Results stay here until you refresh.
+      {mode === "plain"
+        ? "Change mode to run DSpark. Results stay here until you refresh."
+        : "Choose Auto or a fixed draft length above. Change mode to run LFM3 alone."}
     </small>
+  {/if}
+  {#if compared.length > 1}
+    <table>
+      <caption>Draft length comparison · tok/s</caption>
+      <thead>
+        <tr>
+          <th>Draft</th>{#each prompts as [label]}<th>{label}</th>{/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each compared as key}
+          <tr class={{ current: key === selected }}>
+            <th scope="row">{key}</th>
+            {#each prompts as [label]}
+              <td>{results[key][label]?.speed ?? "—"}</td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
   {/if}
 </section>
 
@@ -156,12 +187,42 @@
     font-variant-numeric: tabular-nums;
   }
   .headings {
+    align-items: center;
     font-size: 12px;
     letter-spacing: 0.045em;
     font-weight: 550;
     text-transform: uppercase;
     color: var(--muted);
     padding-bottom: 15px;
+  }
+  table {
+    width: 100%;
+    margin-top: 30px;
+    border-collapse: collapse;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  caption {
+    text-align: left;
+    font-size: 16px;
+    font-weight: 550;
+    margin-bottom: 8px;
+  }
+  th,
+  td {
+    padding: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  th {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  th:first-child {
+    text-align: left;
+  }
+  .current {
+    background: var(--wash);
   }
   details {
     border-top: 1px solid var(--line);

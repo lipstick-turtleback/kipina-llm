@@ -49,8 +49,8 @@ const lfm = await Lfm3.load({
 | Option       | What it does                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------- |
 | `drafter`    | Defaults to `true`. Set to `false` to skip DSpark and save about 193 MB.                                |
-| `onProgress` | Gets `{ loaded, total }` in bytes during the download                                                   |
-| `signal`     | An `AbortSignal` cancels downloads or stops loading between stages. Saved pieces are reused             |
+| `onProgress` | Receives `{ loaded, total }` in bytes during the download.                                              |
+| `signal`     | An `AbortSignal` cancels downloads or stops loading between stages. Saved chunks are reused.            |
 | `file`       | Supply [your own file reader](#your-own-download) to bypass built-in downloading, caching and progress. |
 
 ## `lfm.chat(messages, options)`
@@ -92,19 +92,19 @@ try {
 | Option        | What it does                                                                                                                    |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `draftLength` | With DSpark, set an integer from 2 to 9 for a fixed number of predictions per step. Omit for automatic verification and pauses. |
-| `think`       | Lets it think first: better at sums and puzzles, but slower                                                                     |
-| `tools`       | What it may ask you to look up or do: see [below](#tools)                                                                       |
+| `think`       | Ask for a reasoning step before the reply. Defaults to `false`.                                                                 |
+| `tools`       | An array of [tool definitions](#tools) the model can request.                                                                   |
 | `maxTokens`   | A non-negative integer, including thought tokens. Zero returns an empty answer.                                                 |
 | `signal`      | Cancels generation. The stream throws the signal’s reason, usually an `AbortError`.                                             |
 
-An answer has:
+Each snapshot contains the following fields.
 
 | Field     | What it is                                                                            |
 | --------- | ------------------------------------------------------------------------------------- |
 | `role`    | `"assistant"`                                                                         |
-| `content` | The text                                                                              |
-| `thought` | What it thought before, or an empty text                                              |
-| `call`    | The tool it wants, if any                                                             |
+| `content` | Reply text so far.                                                                    |
+| `thought` | Generated reasoning text, or an empty string.                                         |
+| `call`    | Optional tool request with `name` and string-valued `args`.                           |
 | `tokens`  | Token IDs, including template markers. Omit these if you edit or persist the message. |
 
 For example, `lfm.chat(messages, { draftLength: 3, maxTokens: 512 })` asks

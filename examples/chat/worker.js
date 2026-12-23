@@ -25,13 +25,17 @@ async function start(drafter, signal) {
   postMessage({ type: "ready" });
 }
 
-async function chat(content, think, signal) {
+async function chat({ content, think, draftLength }, signal) {
   const user = { role: "user", content };
   const started = performance.now();
   let first, last, answer;
   let sent = -Infinity;
   try {
-    for await (answer of lfm.chat([...messages, user], { think, signal })) {
+    for await (answer of lfm.chat([...messages, user], {
+      think,
+      draftLength,
+      signal,
+    })) {
       last = performance.now();
       first ??= last;
       if (last - sent < 32) continue;
@@ -70,11 +74,10 @@ self.onmessage = async ({ data }) => {
       messages = [...instructions, ...data.history];
       await start(data.drafter, active.signal);
     } else if (data.type === "bench")
-      await benchmark(lfm, data.length, active.signal, (message) =>
+      await benchmark(lfm, data, active.signal, (message) =>
         postMessage(message),
       );
-    else if (data.type === "chat")
-      await chat(data.content, data.think, active.signal);
+    else if (data.type === "chat") await chat(data, active.signal);
   } catch (error) {
     postMessage({
       type: "error",

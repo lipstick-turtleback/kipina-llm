@@ -32,8 +32,9 @@ to the engine or demo, use `npm run serve` to check the built version in a brows
 
 1. Load a model, send a message, stop a reply, then send a follow-up.
 2. Select **New chat** and check that all three suggestions change.
-3. Run **Benchmark** with and without DSpark. Use the same length and keep the
-   tab in the foreground. Repeat runs and report the median for each prompt.
+3. Run **Benchmark** with and without DSpark. Use the same output limit and keep
+   the tab in the foreground. Record the DSpark draft length or Auto setting.
+   Repeat runs and report the median for each prompt.
 
 For bug reports, include the browser version, OS, GPU, DSpark setting, steps to
 reproduce and any error text. Substitute a public prompt for private conversation
