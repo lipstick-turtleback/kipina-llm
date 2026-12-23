@@ -345,7 +345,7 @@ SHORTLIST = 32
 def make_dspark():
     w = Weights(MODELS / "dspark-q4_0.gguf")
     g = Graph(w)
-    block = 9
+    block = "draft_length"
     layers = 5
 
     # The target's own table of words, shared with it.
@@ -431,11 +431,11 @@ def make_dspark():
     # words of each position go through, against the best 32 before them, all at
     # once. guesses.js then picks the chain. Words are grouped by their number
     # modulo 400, which keeps the common ones, all with low numbers, apart.
-    groups = g.reshape(base, block, GROUP, VOCAB // GROUP)
+    groups = g.reshape(base, -1, GROUP, VOCAB // GROUP)
     tops = g.op("ReduceMax", [groups, g.ints(1)], keepdims=1)
     here = g.op("Where", [g.op("Equal", [groups, tops]), "group_places", "no_place"])
     winners = g.op("ReduceMin", [here, g.ints(1)], keepdims=0)
-    tops = g.reshape(tops, block, VOCAB // GROUP)
+    tops = g.reshape(tops, -1, VOCAB // GROUP)
     # The best 32 groups. The place of each goes along inside its score, as the
     # last 9 bits, for TopK itself gives places as 64-bit numbers.
     ranked = g.op("Mul", [g.op("Cast", [tops], to=T.FLOAT), "rank_steps"])
@@ -456,13 +456,14 @@ def make_dspark():
     lookup = dict(domain=MS, bits=4, block_size=32, gather_axis=0, quantize_axis=1)
     first = g.op("Slice", ["block", g.ints(0), g.ints(1), g.ints(1)])
     first = g.op("Expand", [g.op("Cast", [first], to=T.FLOAT), g.ints(1, SHORTLIST)])
-    earlier = g.op("Slice", [words_float, g.ints(0), g.ints(block - 1), g.ints(0)])
+    # All but the last row, for any draft length.
+    earlier = g.op("Slice", [words_float, g.ints(0), g.ints(-1), g.ints(0)])
     before = g.op("Concat", [first, earlier], axis=0)
     before = g.op("Cast", [before], to=T.INT32)
     links = g.op("GatherBlockQuantized", [m1, before, s1, z1], **lookup)
     pulls = g.op("GatherBlockQuantized", [m2, words_found, s2, z1], **lookup)
     push = g.op("MatMul", [links, g.op("Transpose", [pulls], perm=[0, 2, 1])])
-    pairs = g.op("Add", [push, g.reshape(scores, block, 1, SHORTLIST)])
+    pairs = g.op("Add", [push, g.reshape(scores, -1, 1, SHORTLIST)])
 
     # How sure the drafter is of a guess, also given the word before it.
     confidence = w.half("conf_proj.weight", [HIDDEN + 256, 1])
@@ -472,7 +473,7 @@ def make_dspark():
     sure = g.op(
         "Add",
         [
-            g.op("MatMul", [g.reshape(x, block, 1, HIDDEN), of_state]),
+            g.op("MatMul", [g.reshape(x, -1, 1, HIDDEN), of_state]),
             g.op("MatMul", [links, of_link]),
         ],
     )
@@ -480,10 +481,8 @@ def make_dspark():
     # All in one, to wait for the graphics chip only once.
     parts = [
         words_float,
-        *(
-            g.op("Cast", [g.reshape(part, block, -1)], to=T.FLOAT)
-            for part in (sure, pairs)
-        ),
+        g.op("Cast", [g.reshape(sure, -1, SHORTLIST)], to=T.FLOAT),
+        g.op("Cast", [g.reshape(pairs, -1, SHORTLIST * SHORTLIST)], to=T.FLOAT),
     ]
     g.nodes.append(h.make_node("Concat", parts, ["guesses"], axis=-1))
 

@@ -64,6 +64,29 @@ test("invalid limits and oversized prompts fail before writing", async () => {
   await assert.rejects(lfm.chat(messages).next(), TooLongError);
 });
 
+test("draft length is per answer and requires a loaded drafter", async () => {
+  const lengths = [];
+  const lfm = engine({
+    drafter: {},
+    async *write(_ids, { draftLength }) {
+      lengths.push(draftLength);
+      yield [65];
+    },
+  });
+  for (const draftLength of [null, 0, 1, 2.5, 10, "3", NaN])
+    await assert.rejects(
+      lfm.chat(messages, { draftLength }).next(),
+      /draftLength/,
+    );
+  await assert.rejects(
+    engine().chat(messages, { draftLength: 3 }).next(),
+    /requires DSpark/,
+  );
+  for (const draftLength of [2, 3, 9, undefined])
+    await Array.fromAsync(lfm.chat(messages, { draftLength }));
+  assert.deepEqual(lengths, [2, 3, 9, undefined]);
+});
+
 test("cancellation and malformed custom files fail before opening a GPU session", async () => {
   const signal = AbortSignal.abort();
   await assert.rejects(Lfm3.load({ signal }), { name: "AbortError" });

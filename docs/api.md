@@ -89,12 +89,13 @@ try {
 }
 ```
 
-| Option      | What it does                                                                        |
-| ----------- | ----------------------------------------------------------------------------------- |
-| `think`     | Lets it think first: better at sums and puzzles, but slower                         |
-| `tools`     | What it may ask you to look up or do: see [below](#tools)                           |
-| `maxTokens` | A non-negative integer, including thought tokens. Zero returns an empty answer.     |
-| `signal`    | Cancels generation. The stream throws the signal’s reason, usually an `AbortError`. |
+| Option        | What it does                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `draftLength` | With DSpark, set an integer from 2 to 9 for a fixed number of predictions per step. Omit for automatic verification and pauses. |
+| `think`       | Lets it think first: better at sums and puzzles, but slower                                                                     |
+| `tools`       | What it may ask you to look up or do: see [below](#tools)                                                                       |
+| `maxTokens`   | A non-negative integer, including thought tokens. Zero returns an empty answer.                                                 |
+| `signal`      | Cancels generation. The stream throws the signal’s reason, usually an `AbortError`.                                             |
 
 An answer has:
 
@@ -105,6 +106,12 @@ An answer has:
 | `thought` | What it thought before, or an empty text                                              |
 | `call`    | The tool it wants, if any                                                             |
 | `tokens`  | Token IDs, including template markers. Omit these if you edit or persist the message. |
+
+For example, `lfm.chat(messages, { draftLength: 3, maxTokens: 512 })` asks
+DSpark for three predictions at a time and caps the entire answer at 512 new
+tokens. LFM3 still checks the predictions. A fixed length disables automatic
+pauses for this answer only. Omit it for normal use or when loading with
+`drafter: false`.
 
 The input budget is **3,072 tokens** including the template, system message,
 tool definitions and conversation. The engine drops the oldest complete turns

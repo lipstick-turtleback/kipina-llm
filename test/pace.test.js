@@ -76,4 +76,9 @@ test("each guess follows the one before it", () => {
     Array.from({ length: block }, (_, place) => place * list + place + 1),
   );
   assert.deepEqual(chances.slice(0, 3), [0.5, 0.25, 0.125]);
+  for (const length of [2, 3, 5, 8]) {
+    const short = chain({ guesses: { data: data.subarray(0, length * size) } });
+    assert.deepEqual(short.guesses, guesses.slice(0, length));
+    assert.deepEqual(short.chances, chances.slice(0, length));
+  }
 });

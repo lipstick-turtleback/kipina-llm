@@ -17,6 +17,7 @@ import {
   read,
   tidy,
 } from "./files.js";
+import { block } from "./guesses.js";
 import { Model } from "./model.js";
 import { Pace } from "./pace.js";
 
@@ -130,7 +131,10 @@ export class Lfm3 {
 
   // Answers the last message. Each step gives the answer so far, and the last
   // one is the whole answer: a message to add to the others.
-  async *chat(messages, { think = false, tools, maxTokens, signal } = {}) {
+  async *chat(
+    messages,
+    { think = false, tools, maxTokens, signal, draftLength } = {},
+  ) {
     signal?.throwIfAborted();
     if (
       maxTokens !== undefined &&
@@ -141,6 +145,17 @@ export class Lfm3 {
     try {
       signal?.throwIfAborted();
       const model = this.#model;
+      if (draftLength !== undefined) {
+        if (
+          !Number.isInteger(draftLength) ||
+          draftLength < 2 ||
+          draftLength > block
+        )
+          throw new RangeError(
+            `draftLength must be an integer from 2 to ${block}`,
+          );
+        if (!model.drafter) throw new Error("draftLength requires DSpark");
+      }
       const tokenizer = this.#tokenizer;
       const ids = conversationIds(
         tokenizer,
@@ -160,6 +175,7 @@ export class Lfm3 {
         think,
         max: maxTokens,
         signal,
+        draftLength,
       })) {
         signal?.throwIfAborted();
         empty = false;

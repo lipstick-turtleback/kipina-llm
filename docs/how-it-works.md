@@ -226,7 +226,7 @@ badly. DSpark gets what LFM3 calculated for each token: the results of its layer
 2, 6, 10, 18 and 22 (counted from 0). That is 5 × 2,048 numbers, which a matrix
 turns into 2,048.
 
-**It guesses all at once.** It gets the last token and eight blanks (`<|pad|>`),
+**It guesses all at once.** By default it gets the last token and eight blanks (`<|pad|>`),
 and fills in nine places in one go, through 5 layers of attention. The places see
 the whole text and also each other. A small model that writes one token at a time
 would need nine rounds.
@@ -319,7 +319,7 @@ afterwards. All results come back as one table. A guess takes 11.0 ms instead of
 
 ## One step with the drafter
 
-This is `#step` in [model.js](../src/model.js):
+In automatic mode, `#step` in [model.js](../src/model.js) works as follows.
 
 1. **Guess.** The drafter gets LFM3's thoughts about the tokens accepted since the
    last time, and returns nine guesses and how sure it is.
@@ -329,6 +329,14 @@ This is `#step` in [model.js](../src/model.js):
 4. **Compare.** Guesses are kept up to the first one that LFM3 would not have
    written. Its own token comes after them.
 5. **Go back** to behind the last right token.
+
+For controlled comparisons, set [`draftLength`](api.md#lfmchatmessages-options)
+to an integer from 2 to 9. This changes the input shape of the DSpark graph.
+At length 3, for instance, the drafter receives one token and two blanks.
+It computes three shortlists, and LFM3 reads the original token plus up to
+three predictions. Verification always respects the remaining output budget.
+Fixed runs bypass the adaptive pauses and leave the scheduler's estimates
+untouched. Even a fixed length of 9 can differ from automatic mode.
 
 ### Undoing a wrong guess
 

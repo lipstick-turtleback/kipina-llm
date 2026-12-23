@@ -6,7 +6,7 @@ These are **changed** files. `scripts/make-graphs.py` makes them from the graph 
 | ----------------- | -------------------------------------------------------------------- |
 | `plain.onnx`      | LFM3 on its own                                                      |
 | `verify.onnx`     | LFM3 that checks guesses, and can go back after a wrong one          |
-| `dspark.onnx`     | The drafter, which guesses                                           |
+| `dspark.onnx`     | DSpark with a variable draft length of 2 to 9 positions              |
 | `vocabulary.json` | Offsets, types and shapes of the three buffers shared by both models |
 | `dspark.json`     | Where each part of the drafter's weights goes                        |
 

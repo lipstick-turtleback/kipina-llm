@@ -2,7 +2,6 @@
 // does checking more words at once. In a list or in code most guesses are right
 // and that pays off. In a story it often does not, and then LFM3 is faster on
 // its own. Everything here is measured while writing, so it fits any device.
-const mostGuesses = 9;
 const fewestGuesses = 3; // Checking 2 or 3 tokens takes as long as checking 4.
 const trial = 6; // Steps with guesses before judging them.
 const firstRest = 16; // Tokens to write alone after guessing did not pay off.
@@ -43,7 +42,7 @@ export class Pace {
     let expected = 1;
     let count = 0;
     let speed = 1 / (this.guessTime + this.readTime(1));
-    for (let i = 0; i < Math.min(chances.length, mostGuesses); i++) {
+    for (let i = 0; i < chances.length; i++) {
       expected += chances[i];
       if (i + 1 < fewestGuesses) continue;
       const now = expected / (this.guessTime + this.readTime(i + 2));

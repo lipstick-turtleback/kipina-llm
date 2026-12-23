@@ -14,6 +14,11 @@ const messages: Message[] = [
   { role: "system", content: "Be brief." },
   { role: "user", content: "Hello" },
 ];
+const withDraft = await Lfm3.load();
+withDraft.chat(messages, { draftLength: 3 });
+// @ts-expect-error DSpark supports at most nine positions
+withDraft.chat(messages, { draftLength: 10 });
+await withDraft.dispose();
 await lfm.prepare(messages.slice(0, 1));
 try {
   for await (const answer of lfm.chat(messages, {

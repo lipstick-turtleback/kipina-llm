@@ -16,7 +16,7 @@ const unasked = 200;
 export async function* writeAnswer(
   model,
   ids,
-  { think, max = Infinity, signal } = {},
+  { think, max = Infinity, signal, draftLength } = {},
 ) {
   const room = model.capacity - ids.length;
   const most = Math.min(think ? asked : unasked, Math.floor(room / 2));
@@ -25,7 +25,13 @@ export async function* writeAnswer(
   // Other chats begin with the same instructions. And the next question comes
   // without the thoughts, so then it goes on from the end of this question.
   const keep = [firstTurnEnd(ids), ...(think ? [lastTurnEnd(ids)] : [])];
-  for await (const fresh of model.write(ids, { stop, max, keep, signal })) {
+  for await (const fresh of model.write(ids, {
+    stop,
+    max,
+    keep,
+    signal,
+    draftLength,
+  })) {
     if (!written.length && fresh[0] === thinkStart) thinking = true;
     written.push(...fresh);
     if (fresh.includes(thinkEnd)) thinking = false;
@@ -36,5 +42,10 @@ export async function* writeAnswer(
   if (!thinking || written.length < most || left <= 0) return;
   written.push(thinkEnd);
   yield [thinkEnd];
-  yield* model.write([...ids, ...written], { stop, max: left, signal });
+  yield* model.write([...ids, ...written], {
+    stop,
+    max: left,
+    signal,
+    draftLength,
+  });
 }

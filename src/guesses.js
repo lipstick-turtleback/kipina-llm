@@ -12,7 +12,7 @@ export function chain({ guesses: { data } }) {
   const size = shortlist * (2 + shortlist);
   let before = 0;
   let chance = 1;
-  for (let i = 0; i < block; i++) {
+  for (let i = 0; i < data.length / size; i++) {
     const [words, sure, scores] = [0, 1, 2 + before].map((part) => {
       const from = i * size + part * shortlist;
       return data.subarray(from, from + shortlist);

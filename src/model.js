@@ -291,7 +291,7 @@ export class Model {
   }
 
   // Guesses what follows `token`.
-  async guess(token) {
+  async guess(token, length = block) {
     const { features, count } = this.#gather();
     this.unseen = [];
     const feeds = {
@@ -299,8 +299,8 @@ export class Model {
       features,
       accepted: int64(count),
       context_positions: range(this.length - count, count),
-      block: row([token, ...Array(block - 1).fill(mask)]),
-      block_positions: range(this.length, block),
+      block: row([token, ...Array(length - 1).fill(mask)]),
+      block_positions: range(this.length, length),
     };
     for (const [name, tensor] of Object.entries(this.past))
       feeds[`past.${name}`] = tensor;
@@ -344,7 +344,10 @@ export class Model {
 
   // Writes what follows the text, a few tokens at a time, up to `max` tokens or
   // the token `stop`, which it leaves out.
-  async *write(ids, { max = Infinity, stop, keep = [], signal } = {}) {
+  async *write(
+    ids,
+    { max = Infinity, stop, keep = [], signal, draftLength } = {},
+  ) {
     let left = Math.min(max, this.capacity - ids.length - block - 1);
     if (left <= 0) return;
     let fresh = [await this.#start(ids, keep, signal)];
@@ -356,20 +359,22 @@ export class Model {
       left -= fresh.length;
       if (ended || left <= 0) return;
       signal?.throwIfAborted();
-      fresh = await this.#step(fresh.at(-1), stop, left);
+      fresh = await this.#step(fresh.at(-1), stop, left, draftLength);
     }
   }
 
-  async #step(token, stop, left) {
+  async #step(token, stop, left, draftLength) {
+    // A fixed length bypasses the scheduler without changing its estimates.
+    const pace = draftLength === undefined ? this.pace : null;
     const start = performance.now();
-    if (!this.drafter || left === 1 || !this.pace.guessing) {
+    if (!this.drafter || left === 1 || (pace && !pace.guessing)) {
       const [next] = await this.read([token]);
       this.accept(1);
-      this.pace.wroteAlone(performance.now() - start);
+      pace?.wroteAlone(performance.now() - start);
       return [next];
     }
-    const { guesses, chances } = chain(await this.guess(token));
-    const checked = Math.min(left - 1, this.pace.best(chances));
+    const { guesses, chances } = chain(await this.guess(token, draftLength));
+    const checked = Math.min(left - 1, draftLength ?? pace.best(chances));
     const middle = performance.now();
     const ids = [token, ...guesses.slice(0, checked)];
     const answers = await this.read(ids, ids.length);
@@ -381,7 +386,7 @@ export class Model {
     )
       right++;
     this.accept(right + 1);
-    this.pace.wroteWithGuesses({
+    pace?.wroteWithGuesses({
       checked,
       words: right + 1,
       guessTime: middle - start,

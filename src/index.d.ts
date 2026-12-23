@@ -45,6 +45,8 @@ export interface LoadOptions {
 }
 
 export interface ChatOptions {
+  /** Fixed DSpark block size. Omit for adaptive verification and pauses. */
+  draftLength?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   /** Whether to think first: better at sums and puzzles, but slower. */
   think?: boolean;
   tools?: Tool[];
